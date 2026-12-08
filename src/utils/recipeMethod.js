@@ -9,6 +9,11 @@ function extractRecipeNotes(blocks, startIndex) {
   let reviewNeeded = false
   for (const block of blocks.slice(startIndex)) {
     if (['FOOTER', 'INGREDIENT_HEADING', 'PRODUCT', 'METHOD_HEADING'].includes(block.type)) break
+    if (block.type === 'RECIPE_INLINE_NOTE') {
+      notes.push(block.text)
+      active = false
+      continue
+    }
     if (block.type === 'RECIPE_NOTE_HEADING') {
       active = true
       continue
@@ -42,6 +47,7 @@ export function extractRecipeMethod(lines, ingredients) {
   let stoppedBy = 'end-of-input'
   let state = 'METHOD'
   let inNoiseGap = false
+  let waitingForNumberedStep = false
   let stoppedAt = blocks.length
 
   function append(block) {
@@ -94,6 +100,20 @@ export function extractRecipeMethod(lines, ingredients) {
       break
     }
     if (block.type === 'METHOD_HEADING') continue
+    if (waitingForNumberedStep) {
+      if (block.type === 'STEP_LABEL' || block.numbered) waitingForNumberedStep = false
+      else {
+        discarded.push({ text: block.text, reason: 'interstitial-promotion' })
+        continue
+      }
+    }
+    if (block.type === 'RECIPE_INLINE_NOTE') {
+      discardPending('recipe-notes')
+      stoppedBy = 'recipe-notes'
+      state = 'AFTER_RECIPE'
+      stoppedAt = index
+      break
+    }
     if (block.type === 'RECIPE_NOTE_HEADING') {
       if (hasNumberedStepAhead(index)) continue
       discardPending('recipe-notes')
@@ -122,6 +142,10 @@ export function extractRecipeMethod(lines, ingredients) {
     if (noiseTypes.has(block.type)) {
       discardPending('domain-shift')
       discarded.push({ text: block.text, reason: block.type.toLowerCase() })
+      if (block.type === 'PROMOTION' && labelledSteps && hasNumberedStepAhead(index)) {
+        waitingForNumberedStep = true
+        continue
+      }
       if (hasCookingAhead(index)) {
         inNoiseGap = true
         continue

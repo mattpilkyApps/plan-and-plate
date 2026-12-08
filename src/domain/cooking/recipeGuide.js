@@ -5,7 +5,7 @@ const timeWords = {
   a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5,
   six: 6, seven: 7, eight: 8, nine: 9, ten: 10, fifteen: 15, twenty: 20, thirty: 30,
 }
-const numberPart = '\\d+(?:\\.\\d+)?'
+const numberPart = '(?:\\d+\\s+\\d+/\\d+|\\d+/\\d+|\\d+(?:\\.\\d+)?)'
 const unitPart = 'hours?|hrs?|seconds?|secs?|minutes?|mins?'
 const timePattern = new RegExp(
   `\\b(${numberPart}|half\\s+(?:an?\\s+)?|${Object.keys(timeWords).join('|')})\\s*(${unitPart})\\b`,
@@ -19,6 +19,11 @@ const conditionalTiming = /^\s*(?:\/\s*(?:for|per)\b|per\b|for\s+every\b|dependi
 const secondsPerUnit = (unit) => /^h/i.test(unit) ? 3600 : /^s/i.test(unit) ? 1 : 60
 const secondsFor = (value, unit) => {
   const text = value.toLowerCase().trim()
+  const fraction = /^(?:(\d+)\s+)?(\d+)\/(\d+)$/.exec(text)
+  if (fraction) {
+    const [, whole, numerator, denominator] = fraction
+    return (+denominator > 0 ? Number(whole || 0) + Number(numerator) / Number(denominator) : NaN) * secondsPerUnit(unit)
+  }
   return (text.startsWith('half') ? 0.5 : (timeWords[text] ?? Number(text))) * secondsPerUnit(unit)
 }
 
@@ -81,7 +86,7 @@ export function stepTimer(text) {
     : null
 }
 
-const explicitStage = /^(?:#{1,6}\s+)?((?:for|to make|to assemble|to finish)\s+the\s+[\p{L}\p{N} &’'/-]+|(?:prep|preparation|assembly|to serve|sauce|white sauce|béchamel|filling|gravy))\s*:?\s*$/iu
+const explicitStage = /^(?:#{1,6}\s+)?((?:for|to make|to assemble|to finish)\s+the\s+[\p{L}\p{N} &’'/-]+|(?:prep|preparation|assembly|to serve|sauce|white sauce|béchamel|filling|gravy|stir[- ]fry))\s*:?\s*$/iu
 const labelOnly = /^(?:step|stage)\s+\d+\s*[:.]?$/i
 const inlineLabel = /^\s*(?:\d+[.)]\s+|step\s+\d+\s*[:.]?\s+)/i
 

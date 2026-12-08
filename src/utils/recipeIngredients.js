@@ -5,6 +5,7 @@ import { getHeading, startsWithQuantity, isNoiseLine, isMethodHeading, isStopHea
 
 export function isIngredientContinuation(text, servingSection = false) {
   if (/^\(optional\)$/i.test(text)) return true
+  if (/^optional (?:garnishes?|toppings?)\s*:?$/i.test(text)) return false
   if (/^\(\s*(?:or|preferably|see\s+(?:tip|note))\b/i.test(text)) return true
   if (/^optional\s*:\s*(?:\d|[¼½¾⅓⅔⅛⅜⅝⅞])/i.test(text)) return false
   return (
@@ -25,7 +26,7 @@ export function isIngredientSubsection(line, nextLine) {
   return (
     /^for\s+(?:the\s+)?/i.test(text) ||
     (line.headingLevel > 0 && !startsWithQuantity(text) && !isIngredientContinuation(text)) ||
-    (/^(?:to serve|for serving|optional(?: toppings)?)$/i.test(text) &&
+    (/^(?:to serve|for serving|optional(?: toppings?| garnishes?)?)$/i.test(text) &&
       (line.headingLevel > 0 || line.text.endsWith(':') || nextStartsIngredient))
   )
 }

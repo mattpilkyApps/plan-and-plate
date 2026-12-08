@@ -484,7 +484,7 @@ function getPreferredMetricParts(parsedLine) {
 
 
   const dualMeasureMatch = parsedLine.restOfLine.match(
-    /^\/\d+(?:\.\d+)?(?:\s+\d+\/\d+|\/\d+(?:\.\d+)?)?\s*(?:lbs?\s+\d+(?:\.\d+)?\s*oz|(?:fl\s*)?(?:oz|lbs?|pints?|pt))\s+(.+)$/i,
+    /^\/\d+(?:\.\d+)?(?:\s+\d+\/\d+|\/\d+(?:\.\d+)?|\s*-\s*\d+(?:\.\d+)?)?\s*(?:lbs?\s+\d+(?:\.\d+)?\s*oz|(?:fl\s*)?(?:oz|lbs?|pints?|pt))\s+(.+)$/i,
   )
 
   if (!dualMeasureMatch) {
@@ -498,11 +498,21 @@ function getPreferredMetricParts(parsedLine) {
   }
 }
 
+function withoutParentheticals(text) {
+  let previous
+  do {
+    previous = text
+    text = text.replace(/\([^()]*\)/g, '')
+  } while (previous !== text)
+  return text
+}
+
 export function cleanIngredientName(name) {
-  const primaryName = name
+  const primaryName = withoutParentheticals(name)
+    .replace(/^([\p{L}-]+)\s+or\s+[\p{L}-]+\s+oil\b/iu, '$1 oil')
     .replace(/\s+or\s+.+$/i, '')
-    .replace(/\([^)]*\)/g, '')
     .replace(/\s*,?\s+(?:plus|for serving|to serve|to taste|extra(?=\s+(?:for|to)\b|$))\b.*$/i, '')
+    .replace(/(?:,\s*|\s+)(?:for (?:dusting|greasing|drizzling|brushing)\b|optional\s+for\b).*$/i, '')
     .replace(preparationNotePattern, '')
   const cleanedName = nameCleanups.reduce(
     (currentName, pattern) => currentName.replace(pattern, ''),
