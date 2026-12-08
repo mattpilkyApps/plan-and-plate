@@ -14,7 +14,7 @@ import {
   Trash2,
   Users,
 } from 'lucide-react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import RecipeImage from '../components/RecipeImage'
 import AddToPlannerModal from '../components/AddToPlannerModal'
 import BottomSheet from '../components/ui/BottomSheet'
@@ -46,6 +46,7 @@ import {
 export default function RecipeDetail() {
   const { recipeKey } = useParams()
   const navigate = useNavigate()
+  const location = useLocation()
   const [recipes] = useState(() =>
     getVisibleRecipes(getSavedRecipes(), samples, getRemovedRecipeIds()),
   )
@@ -57,7 +58,7 @@ export default function RecipeDetail() {
   const [showPlan, setShowPlan] = useState(false)
   const [options, setOptions] = useState(false)
   const [deleteConfirm, setDeleteConfirm] = useState(false)
-  const [message, setMessage] = useState('')
+  const [message, setMessage] = useState(() => location.state?.successMessage || '')
   useEffect(() => {
     if (!message) return
     const timer = window.setTimeout(() => setMessage(''), 4500)

@@ -117,11 +117,13 @@ function TextInput({
   onChange,
   placeholder,
   type = 'text',
+  helperText,
 }) {
   return (
     <label className="block">
       <span className="text-sm font-bold text-stone-700">{label}</span>
       <input
+        aria-describedby={helperText ? `recipe-${name}-help` : undefined}
         className="mt-2 h-14 w-full rounded-2xl border border-stone-100 bg-white px-4 text-base font-medium text-stone-800 shadow-sm outline-none transition placeholder:text-stone-400 focus:border-[#A8C686] focus:ring-4 focus:ring-[#EAF3DE]"
         name={name}
         onChange={onChange}
@@ -129,6 +131,7 @@ function TextInput({
         type={type}
         value={value}
       />
+      {helperText && <span id={`recipe-${name}-help`} className="mt-2 block text-sm text-stone-600">{helperText}</span>}
     </label>
   )
 }
@@ -408,11 +411,10 @@ function AddRecipe() {
       setErrorMessage('Give your recipe a name before saving.')
       return
     }
-    if (
-      recipe.servings &&
-      (Number(recipe.servings) < 1 || Number(recipe.servings) > 100)
-    ) {
-      setErrorMessage('Choose between 1 and 100 servings.')
+    const servings = Number(recipe.servings)
+    if (!Number.isInteger(servings) || servings < 1 || servings > 100) {
+      setErrorMessage('Enter how many portions this recipe makes (1–100). That’s what Shopping uses to scale your ingredients.')
+      event.currentTarget.elements.namedItem('servings')?.focus()
       return
     }
     const savedAt = new Date().toISOString()
@@ -424,7 +426,7 @@ function AddRecipe() {
       prepTime: recipe.prepTime,
       time: recipe.cookTime || recipe.prepTime || 'Not set',
       cookTime: recipe.cookTime,
-      servings: recipe.servings || '1',
+      servings: String(servings),
       description: recipe.notes || 'A locally saved recipe.',
       ingredients: recipe.ingredients,
       parsedIngredients: parseIngredients(recipe.ingredients),
@@ -461,8 +463,9 @@ function AddRecipe() {
     }
 
     clearAddRecipeDraft()
-    navigate('/recipes', {
-      state: { successMessage: `${recipeToSave.name} saved to recipes.` },
+    navigate(`/recipes/${getRecipeKey(recipeToSave)}`, {
+      replace: true,
+      state: { successMessage: 'Recipe saved. Ready to cook or plan.' },
     })
   }
 
@@ -521,6 +524,7 @@ function AddRecipe() {
 
       {(errorMessage || successMessage) && (
         <div
+          role={errorMessage ? 'alert' : 'status'}
           className={`mt-4 flex items-center gap-3 rounded-3xl border px-4 py-3 shadow-sm ${
             errorMessage
               ? 'border-red-100 bg-red-50 text-red-600'
@@ -579,6 +583,7 @@ function AddRecipe() {
 
           <TextInput
             label="Servings"
+            helperText="Enter the original portions. You can choose a different amount when you plan or cook."
             name="servings"
             onChange={updateRecipe}
             placeholder="4"
