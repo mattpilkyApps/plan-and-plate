@@ -125,6 +125,7 @@ const categoryKeywordGroups = {
     'passata',
     'pasta',
     'peanut butter',
+    'pine nut',
     'rice',
     'spaghetti',
     'stock',
@@ -156,10 +157,13 @@ const categoryKeywordGroups = {
     'turmeric',
   ],
   condimentsAndSauces: [
+    'cranberry sauce',
     'curry paste',
     'dijon mustard',
+    'honey',
     'hot sauce',
     'ketchup',
+    'marmite',
     'mayonnaise',
     'mustard',
     'pesto',
@@ -251,7 +255,7 @@ export function getIngredientCategory(ingredientName, unit = '', source = '') {
   const specificCategory = getSpecificShoppingCategory(name, normalizeSearchText(source))
   if (specificCategory) return specificCategory
   const hasPreservingPack = /\b(?:tin|tins|can|cans|tinned|canned|jar|jarred|pickled)\b/.test(normalizeSearchText(source || name))
-  if (!hasPreservingPack && /\b(?:(?:green|runner|french|fine|string) beans?|podded peas|fresh cilantro|fresh fennel tops|avocados?|radishes|bell peppers?)\b/.test(name))
+  if (!hasPreservingPack && /\b(?:(?:green|runner|french|fine|string) beans?|podded peas|fresh cilantro|fresh fennel tops|parsnips?|avocados?|radishes|bell peppers?)\b/.test(name))
     return 'Fresh Produce'
 
   if (hasKeyword(name, categoryKeywordGroups.oilsAndCooking)) {

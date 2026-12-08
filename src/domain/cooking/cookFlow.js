@@ -1,6 +1,7 @@
 import { contentHash } from '../recipe/source.js'
 import { parseIngredientLine, parseIngredients } from '../../utils/ingredientParser.js'
 import { cookingServings, guideSteps, inlineStage, stepTimers, variationName } from './recipeGuide.js'
+import { portionWording, sourcePortionHeader } from './portionWording.js'
 import { withStepAmounts } from './stepAmounts.js'
 import { APPLIANCES, applianceBlock, splitApplianceStep } from './applianceRoutes.js'
 import { recipeVariants, withRecipeVariant } from './recipeVariants.js'
@@ -173,7 +174,7 @@ function generalFlow(recipe, source, servings, ingredients, scale) {
       ...step,
       prep,
       recipeAmounts: [...related].filter(([key]) => !stageRaw?.has(key)).map(([, entry]) => ingredientLabel(entry, scale)),
-      checkScale: scale !== 1 && ([...raw.text.matchAll(sourceMeasure)].length > step.measures.length ||
+      checkScale: !step.checkPortion && scale !== 1 && ([...raw.text.matchAll(sourceMeasure)].length > step.measures.length ||
         /\b(?:divide|split|portion)\b[^.!?]{0,35}\b\d+\s+(?:plates|bowls|pieces|portions)\b/i.test(raw.text)),
     }
   })
@@ -252,6 +253,9 @@ export function cookFlow(recipe, servings, choice = null) {
   const selected = choices.includes(choice) ? choice : null
   const guidedServings = methods.length || hasFixedYield(source, base) ? base : requested
   const scale = guidedServings / base
+  const method = recipe.method || recipe.instructions || ''
+  const first = (Array.isArray(method) ? method[0] : method.split('\n')[0]) || ''
+  const originalPortions = Number(sourcePortionHeader(first)?.[1])
   if (selected) source = source.filter(({ stage }) => variations.length
     ? !variationName(stage) || variationName(stage) === selected
     : !methods.includes(stage) || stage === selected)
@@ -259,7 +263,8 @@ export function cookFlow(recipe, servings, choice = null) {
     step === appliance.step ? splitApplianceStep(appliance, selected) : [step])
   const unlinkedVariant = variations.length > 0 && !variants
   if (variants && selected) recipe = withRecipeVariant(recipe, selected, variants)
-  source = source.map((step) => {
+  source = source.map((raw) => {
+    const step = portionWording(raw, originalPortions, guidedServings)
     const text = step.text
     const checkRoute = /^(?:alternatively[, ]|if (?:you(?:'re| are) |using ))/i.test(text) ||
       /\b(?:oven or (?:the )?air fryer|air fryer or (?:the )?oven|if air[- ]frying|if using (?:an? |the )?(?:air fryer|oven)|for (?:the )?air fryer)\b/i.test(text)
@@ -272,7 +277,7 @@ export function cookFlow(recipe, servings, choice = null) {
   return {
     steps,
     ingredients: ingredients.map((entry) => ingredientLabel(entry, scale)),
-    needsReview: steps.some(({ checkAmount, checkReference, checkScale, checkRoute }) => checkAmount || checkReference || checkScale || checkRoute),
+    needsReview: steps.some(({ checkAmount, checkReference, checkScale, checkRoute, checkPortion }) => checkAmount || checkReference || checkScale || checkRoute || checkPortion),
     choices, selected, choiceKind, unlinkedVariant, storage, guidedServings, batchLimited: requested !== guidedServings,
     authored,
   }

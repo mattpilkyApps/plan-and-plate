@@ -39,6 +39,7 @@ const initialRecipe = {
   category: 'Dinner',
   prepTime: '',
   cookTime: '',
+  totalTime: '',
   servings: '',
   image: '',
   ingredients: '',
@@ -96,6 +97,7 @@ function getRecipeFormValues(recipe) {
     category: recipe.mealType || recipe.category || 'Dinner',
     prepTime: recipe.prepTime || '',
     cookTime: recipe.cookTime || '',
+    totalTime: recipe.totalTime || '',
     servings: recipe.servings || '',
     image: recipe.image || '',
     ingredients:
@@ -425,7 +427,8 @@ function AddRecipe() {
       name: recipe.name.trim(),
       mealType: recipe.category,
       prepTime: recipe.prepTime,
-      time: recipe.cookTime || recipe.prepTime || 'Not set',
+      time: recipe.totalTime || recipe.cookTime || recipe.prepTime || 'Not set',
+      ...(recipe.totalTime ? { totalTime: recipe.totalTime } : {}),
       cookTime: recipe.cookTime,
       servings: String(servings),
       description: recipe.notes || 'A locally saved recipe.',
@@ -547,7 +550,7 @@ function AddRecipe() {
             label="Recipe name"
             name="name"
             onChange={updateRecipe}
-            placeholder="Spaghetti Bolognese"
+            placeholder="Enter recipe name"
             value={recipe.name}
           />
 
@@ -582,6 +585,10 @@ function AddRecipe() {
               value={recipe.cookTime}
             />
           </div>
+
+          {recipe.totalTime && (
+            <TextInput label="Total time" name="totalTime" onChange={updateRecipe} value={recipe.totalTime} />
+          )}
 
           <TextInput
             label="Servings"

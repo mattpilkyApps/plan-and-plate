@@ -1,5 +1,5 @@
-import { readRecipePageLines, isIngredientsHeading, isMethodHeading, isNoiseLine, readMetadata, findRecipeName } from './recipeText.js'
-import { classifyRecipeBlock, isStrongMethodStart } from './recipeSignals.js'
+import { readRecipePageLines, isIngredientsHeading, isMethodHeading, isNoiseLine, isTimeValue, readMetadata, findRecipeName } from './recipeText.js'
+import { classifyRecipeBlock, ingredientHeadingYield, isStrongMethodStart } from './recipeSignals.js'
 import { indexRecipeSections, recipeHeaderRanges } from './recipeSections.js'
 import { extractRecipeIngredients } from './recipeIngredients.js'
 import { extractRecipeMethod } from './recipeMethod.js'
@@ -33,6 +33,13 @@ export function parsePastedRecipe(text, { includeDiagnostics = false } = {}) {
   const values = { name: '', servings: '', prepTime: '', cookTime: '' }
   for (const header of headers) {
     for (const [field, value] of Object.entries(header)) if (value && !values[field]) values[field] = value
+  }
+  const headingYield = ingredientHeadingYield(lines[sections.ingredientHeading]?.text || '')
+  if (headingYield) {
+    if (!values.servings) values.servings = headingYield
+    const displayTimes = lines.slice(0, sections.ingredientHeading)
+      .map(({ text }) => text).filter((line) => /^\d+(?:[.,]\d+)?\s*(?:hrs?|hours?|mins?|minutes?)$/i.test(line) && isTimeValue(line))
+    if (!values.totalTime && !values.prepTime && !values.cookTime && displayTimes.length === 1) values.totalTime = displayTimes[0]
   }
   const notes = [...extractedIngredients.notes, ...extractedMethod.notes]
   const result = {

@@ -105,6 +105,8 @@ export function isNoiseLine(text) {
       /^(?:course|cuisine|keyword|calories)\b/,
       /^(?:try (?:our|the) app|keep the screen awake|showing items)/,
       /^(?:book now|tickets on sale|buy now|shop now|inspired by)$/,
+      /^(?:get|save) \d+% off\b/,
+      /^cooking for \d{1,2}\?\s+(?:double|triple|[\d¼½¾]|one|two|three)\b.*(?:ingredient|amount)/,
       /^(?:dairy-free|gluten-free|vegan|vegetarian|freezable(?:\s+.*)?)$/,
       /^https?:\/\//,
     ].some((pattern) => pattern.test(heading))

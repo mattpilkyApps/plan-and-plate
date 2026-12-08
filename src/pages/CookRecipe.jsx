@@ -47,7 +47,7 @@ function CookingIngredients({ ingredients, servings }) {
 
 function StepPreparation({ active }) {
   if (!active.measures.length && !active.cue && !active.recipeAmounts?.length &&
-      !active.checkRoute && !active.checkAmount && !active.checkReference && !active.checkScale && !active.prep?.length) return null
+      !active.checkPortion && !active.checkRoute && !active.checkAmount && !active.checkReference && !active.checkScale && !active.prep?.length) return null
   return (
     <div className="cook-step-measures">
       <h3>For this step</h3>
@@ -67,6 +67,7 @@ function StepPreparation({ active }) {
           <ul>{active.recipeAmounts.map((amount, index) => <li key={index}>{amount}</li>)}</ul>
         </div>
       )}
+      {active.checkPortion && <p className="cook-check-amount">The copy has different amounts for different portions. Check the original recipe for your serving size before measuring.</p>}
       {active.checkRoute && <p className="cook-check-amount">This step is conditional. Follow the timing for your method only; no preset is offered.</p>}
       {active.checkAmount && <p className="cook-check-amount">Check the amount in the recipe. Not every portion could be measured.</p>}
       {active.checkScale && <p className="cook-check-amount">Some quantities in the original method haven’t been rescaled. Check them before using this step.</p>}

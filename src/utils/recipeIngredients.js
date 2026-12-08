@@ -1,4 +1,4 @@
-import { isInstructionLikeIngredientLine, isRejectedIngredientLine } from './ingredientParser.js'
+import { isInstructionLikeIngredientLine, isRejectedIngredientLine, parseIngredients } from './ingredientParser.js'
 import { isIngredientPreferenceNote, isPreparationContinuation } from './ingredientPreparation.js'
 import { classifyRecipeBlock } from './recipeSignals.js'
 import { getHeading, startsWithQuantity, isNoiseLine, isMethodHeading, isStopHeading, isIngredientsHeading, isNutritionHeading } from './recipeText.js'
@@ -47,7 +47,7 @@ function isMeasureOnly(text) {
 }
 
 function appendIngredient(ingredients, line, servingSection = false) {
-  const text = line.text
+  const text = line.text.replace(/\s+[†‡]+$/u, '').trim()
   const previous = ingredients.at(-1) || ''
   if (!line.bullet && (
     /^sheets?$/i.test(text) && /\blasagne$/i.test(previous) ||
@@ -91,6 +91,22 @@ export function extractRecipeIngredients(lines) {
     if (ingredients.length && /^you will need:?$/i.test(line.text) &&
         /^(?:an?\s+)?(?:pasta machine|food processor|blender|cake tin|rolling pin|piping bag|kitchen thermometer)\b/i.test(lines[index + 1]?.text || '')) break
     if (isIngredientsHeading(line.text) || isNoiseLine(line.text)) continue
+    if (/^you(?:'|’)ll also need:?$/i.test(line.text)) {
+      // Meal kits commonly list pantry extras as one short comma-separated
+      // row. Only split plain ingredient names, not prose or nested choices.
+      const raw = lines[index + 1]?.text || ''
+      const list = raw.replace(/\s+\(or dietary alternatives\)$/i, '').split(',').map((item) => item.trim())
+      if (list.length >= 2 && list.length <= 12 && list.every((item) =>
+        /^[\p{L}][\p{L}’' -]{1,32}$/u.test(item) && !isRejectedIngredientLine(item) && !isInstructionLikeIngredientLine(item))) {
+        const listed = new Set(parseIngredients(ingredients.join('\n')).map(({ name }) => name.toLowerCase()))
+        for (const item of list) {
+          if (!listed.has(item.toLowerCase())) ingredients.push(item)
+          listed.add(item.toLowerCase())
+        }
+        index += 1
+      }
+      continue
+    }
     if (/^\s*(?:[*†]+\s*)?(?:for best results, measure ingredients|use the greater amount in the winter)\b/i.test(line.text)) {
       notes.push(line.text)
       continue

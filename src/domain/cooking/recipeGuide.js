@@ -1,3 +1,4 @@
+import { sourcePortionHeader } from './portionWording.js'
 import { contentHash } from '../recipe/source.js'
 
 const MAX_TIMER = 24 * 60 * 60
@@ -69,6 +70,7 @@ export function stepTimers(text) {
       const prior = text.slice(Math.max(0, start - 65), start)
       return seconds > 0 && seconds <= MAX_TIMER && (upper === undefined || upper >= seconds && upper <= MAX_TIMER) &&
         !conditionalTiming.test(tail) &&
+        !/^(?:once|when)\b[^.!?;]*\b(?:has|have) had\s*$/i.test(prior.trimStart()) &&
         (!/^\s*before\b/i.test(tail) ||
           /\b(?:stand|rest|set aside|cool|chill|let|cook|simmer|leave|bake|roast|wait|rise|proof|ferment)\b[^.!?;]*$/i.test(prior)) &&
         !/\b(?:for\s+each|per)\s+(?:kilogram|pound|kg|lb|side|batch)\b[^.!?;]*$/i.test(prior)
@@ -138,7 +140,7 @@ export function guideSteps(recipe) {
   let stage = ''
   for (const row of savedRows(method)) {
     const text = row.trim()
-    if (!text || labelOnly.test(text)) continue
+    if (!text || labelOnly.test(text) || sourcePortionHeader(text) || /^enjoy[.!]?$/i.test(text)) continue
     const instruction = text.replace(inlineLabel, '').trim()
     const heading = phaseHeading(instruction)
     if (heading) {

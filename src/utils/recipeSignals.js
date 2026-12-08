@@ -12,9 +12,14 @@ export function sectionHeading(text) {
   return text.replace(/:$/, '').trim().toLowerCase()
 }
 
+export function ingredientHeadingYield(text) {
+  const count = /^ingredients? for ([1-9]\d?) (?:people|persons?|servings?|portions?)$/.exec(sectionHeading(text))?.[1]
+  return count || ''
+}
+
 export function primaryRecipeHeading(text) {
   const heading = sectionHeading(text)
-  if (/^(?:ingredients?(?:\s*\([^)]*\))?|you will need|what you(?:'|’)ll need)$/.test(heading)) return 'INGREDIENT_HEADING'
+  if (ingredientHeadingYield(text) || /^(?:ingredients?(?:\s*\([^)]*\))?|you will need|what you(?:'|’)ll need)$/.test(heading)) return 'INGREDIENT_HEADING'
   if (/^(?:method|instructions|directions|preparation|steps|cooking instructions)$/.test(heading)) return 'METHOD_HEADING'
   return null
 }

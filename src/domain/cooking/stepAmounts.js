@@ -87,6 +87,7 @@ export function withStepAmounts(recipe, steps, servings) {
     : null
 
   return steps.map((step) => {
+    if (step.checkPortion) return { ...step, instruction: step.text, measures: [], checkAmount: false }
     let cursor = 0
     let instruction = ''
     const measures = []

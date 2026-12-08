@@ -1,3 +1,4 @@
+import { sourcePortionHeader } from '../domain/cooking/portionWording.js'
 import { classifyRecipeBlock } from './recipeSignals.js'
 
 const noiseTypes = new Set(['ADVERTISEMENT', 'PRODUCT', 'NAVIGATION', 'PROMOTION'])
@@ -41,6 +42,7 @@ export function extractRecipeMethod(lines, ingredients) {
   const blocks = lines.map((line) => ({ ...line, ...classifyRecipeBlock(line, words) }))
   const steps = []
   const discarded = []
+  const inlineNotes = []
   let pending = []
   let labelledSteps = false
   let startNewStep = true
@@ -100,6 +102,13 @@ export function extractRecipeMethod(lines, ingredients) {
       break
     }
     if (block.type === 'METHOD_HEADING') continue
+    if (sourcePortionHeader(block.text)) {
+      if (!steps.length && !pending.length) {
+        steps.push(block.text)
+        startNewStep = true
+        continue
+      }
+    }
     if (/^(?:base recipe|[\p{L}][\p{L} ’'&-]{0,60} variation) instructions:?$/iu.test(block.text)) {
       pending.forEach(append)
       pending = []
@@ -116,6 +125,12 @@ export function extractRecipeMethod(lines, ingredients) {
       }
     }
     if (block.type === 'RECIPE_INLINE_NOTE') {
+      // In a visibly numbered method an inline tip can be followed by
+      // more real steps. Never use a tip to cross a footer or promo block.
+      if (labelledSteps && /^(?:tip|cook['’]?s tip):/i.test(block.text) && hasNumberedStepAhead(index)) {
+        inlineNotes.push(block.text)
+        continue
+      }
       discardPending('recipe-notes')
       stoppedBy = 'recipe-notes'
       state = 'AFTER_RECIPE'
@@ -187,5 +202,5 @@ export function extractRecipeMethod(lines, ingredients) {
   }
   const supportedLines = blocks.filter((block) => block.type === 'METHOD_STEP').length
   const extractedNotes = extractRecipeNotes(blocks, stoppedAt)
-  return { steps, notes: extractedNotes.notes, diagnostics: { state, stoppedBy, discarded, reviewNeeded: extractedNotes.reviewNeeded || !steps.length || !supportedLines || discarded.some((block) => block.reason === 'uncertain-tail') } }
+  return { steps, notes: [...inlineNotes, ...extractedNotes.notes], diagnostics: { state, stoppedBy, discarded, reviewNeeded: extractedNotes.reviewNeeded || !steps.length || !supportedLines || discarded.some((block) => block.reason === 'uncertain-tail') } }
 }
