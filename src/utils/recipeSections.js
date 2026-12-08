@@ -73,6 +73,18 @@ export function indexRecipeSections(lines) {
         isIngredientsHeading(next.text) || isMethodHeading(next.text) || isNoiseLine(next.text) ||
         isBareIngredient(next) || isStrongMethodStart(methodLead(lines, index + 1), { requireOpening: true }))
       const primarySectionGap = isNutritionHeading(line.text) || line.text.toLowerCase() === 'featured products'
+      // Retail pages may place a shop/nutrition panel before the actual method.
+      // Only cross it when an explicit method occurs before any second recipe
+      // or unrelated footer. Suppress inference inside this panel.
+      if (ingredientStart < 0 && methodStart < 0 && /^shop ingredients:?$/i.test(line.text) &&
+          next && isIngredientsHeading(next.text) && ingredientHeadingHasContent(lines, index + 1)) continue
+      const retailMethod = ingredientContentSeen && methodStart < 0
+        ? getShoppingPanelMethod(lines, index) : -1
+      if (retailMethod >= 0) {
+        ingredientCut = Math.min(ingredientCut, index)
+        index = retailMethod - 1
+        continue
+      }
       if (!tab && !primarySectionGap) { end = index; break }
       if (!tab && methodStart < 0) ingredientCut = Math.min(ingredientCut, index)
     }
@@ -104,6 +116,19 @@ export function indexRecipeSections(lines) {
   const methodEnd = ingredientStart > methodStart && methodStart >= 0
     ? appendedHeaderStart(lines, methodHeading >= 0 ? methodHeading : methodStart, ingredientHeading >= 0 ? ingredientHeading : ingredientStart) : end
   return { ingredientStart, ingredientEnd, ingredientHeading, methodStart, methodEnd, methodEvidence, end }
+}
+
+function getShoppingPanelMethod(lines, index) {
+  if (!/^shop ingredients:?$/i.test(lines[index].text)) return -1
+  for (let next = index + 1; next < Math.min(index + 60, lines.length); next += 1) {
+    const line = lines[next]
+    if (isMethodHeading(line.text)) {
+      return methodHeadingHasContent(lines, next) ? next : -1
+    }
+    if (isIngredientsHeading(line.text) || line.headingLevel === 1 ||
+        (classifyRecipeBlock(line).type === 'FOOTER' && !isNutritionHeading(line.text))) return -1
+  }
+  return -1
 }
 
 export function recipeHeaderRanges(lines, sections) {

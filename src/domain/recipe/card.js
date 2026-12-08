@@ -1,6 +1,6 @@
 import { assembleRecipeFragments } from '../../utils/recipeImportSession.js'
 import { parsePastedRecipe } from '../../utils/recipeImport.js'
-import { parseIngredientLine } from '../../utils/ingredientParser.js'
+import { parseIngredientLine, readIngredientPackage } from '../../utils/ingredientParser.js'
 import { splitIngredientPreferences } from '../../utils/ingredientPreparation.js'
 import { readRecipePageLines, readMetadata } from '../../utils/recipeText.js'
 import { sourceFragments, findEvidence, contentHash, tokens } from './source.js'
@@ -11,12 +11,12 @@ import {
   METHOD_VERSION,
 } from './method.js'
 
-export const RECIPE_VERSION = '1.2.0'
+export const RECIPE_VERSION = '1.2.1'
 export const ENGINE_VERSIONS = {
   schema: 1,
   recipe: RECIPE_VERSION,
   method: METHOD_VERSION,
-  parser: 'production-b07e4b1+ingredient-preferences',
+  parser: 'production-b07e4b1+clipboard-qa',
   cooking: '1.0.0',
   timers: '1.0.0',
   shopping: '1.0.0',
@@ -138,9 +138,7 @@ export function canonicalIngredient(rawLine, index, fragments, heading = '') {
   const parsed = parseIngredientLine(rawLine)
   const quantity = parsed?.quantity || ''
   const { ingredientText } = splitIngredientPreferences(rawLine)
-  const packageMatch = ingredientText.match(
-    /\b(\d+)\s*[x×]\s*(\d+(?:\.\d+)?)\s*(kg|g|ml|l)\b/i,
-  )
+  const pack = readIngredientPackage(ingredientText)
   const optionalWord = /\boptional\b/i.test(ingredientText)
   const alternative = ingredientText.match(/\bor\b.*/i)?.[0].trim()
   const optionalScopeAmbiguous =
@@ -168,11 +166,11 @@ export function canonicalIngredient(rawLine, index, fragments, heading = '') {
         ? 'item'
         : 'none',
     alternatives: alternative ? [alternative] : [],
-    packageSize: packageMatch
+    packageSize: pack && ['kg', 'g', 'ml', 'l'].includes(pack.unit)
       ? {
-          count: Number(packageMatch[1]),
-          size: Number(packageMatch[2]),
-          unit: packageMatch[3],
+          count: pack.count,
+          size: pack.size,
+          unit: pack.unit,
           status: 'explicit',
         }
       : null,

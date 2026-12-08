@@ -179,6 +179,7 @@ const unicodeFractionPattern =
 
 export function cleanIngredientText(text) {
   return cleanIngredientRawText(text)
+    .replace(/\u00ad/g, '')
     .replace(
       new RegExp(`(\\d)(${unicodeFractionPattern.source})`, 'g'),
       '$1 $2',
@@ -366,12 +367,13 @@ function buildIngredientFromParts(rawText, parsedLine) {
   return null
 }
 
-function parsePackageMultiplierLine(rawText, line) {
+export function readIngredientPackage(text) {
+  const line = cleanIngredientText(text)
   const quantityValuePattern = getQuantityValuePattern()
   const unitPattern = getUnitCapturePattern()
   const match = line.match(
     new RegExp(
-      `^(\\d+)\\s*[x\u00d7]\\s*(${quantityValuePattern})\\s*${unitPattern}\\s+(.+)$`,
+      `^(${quantityValuePattern})\\s*[x\u00d7]\\s*(${quantityValuePattern})\\s*${unitPattern}\\s+(.+)$`,
       'i',
     ),
   )
@@ -380,18 +382,29 @@ function parsePackageMultiplierLine(rawText, line) {
     return null
   }
 
-  const multiplier = Number(match[1])
+  const multiplier = Number(normalizeQuantity(match[1]))
   const packageQuantity = Number(normalizeQuantity(match[2]))
 
-  if (!multiplier || Number.isNaN(packageQuantity)) {
+  if (!Number.isFinite(multiplier) || multiplier <= 0 ||
+      !Number.isFinite(packageQuantity) || packageQuantity <= 0) {
     return null
   }
 
+  const unit = canonicalUnit(match[3])
+  const name = metricUnits.includes(unit)
+    ? match[4].replace(/^(?:jars?|packs?|packets?)\s+(?:of\s+)?/i, '')
+    : match[4]
+  return { count: multiplier, size: packageQuantity, unit, name }
+}
+
+function parsePackageMultiplierLine(rawText, line) {
+  const pack = readIngredientPackage(line)
+  if (!pack) return null
   return {
     rawText,
-    quantity: String(multiplier * packageQuantity),
-    unit: canonicalUnit(match[3]),
-    name: cleanIngredientName(match[4]),
+    quantity: String(Number((pack.count * pack.size).toPrecision(12))),
+    unit: pack.unit,
+    name: cleanIngredientName(pack.name),
   }
 }
 
@@ -488,7 +501,7 @@ export function cleanIngredientName(name) {
   const primaryName = name
     .replace(/\s+or\s+.+$/i, '')
     .replace(/\([^)]*\)/g, '')
-    .replace(/\s*,?\s+(?:plus|extra|for serving|to serve|to taste)\b.*$/i, '')
+    .replace(/\s*,?\s+(?:plus|for serving|to serve|to taste|extra(?=\s+(?:for|to)\b|$))\b.*$/i, '')
     .replace(preparationNotePattern, '')
   const cleanedName = nameCleanups.reduce(
     (currentName, pattern) => currentName.replace(pattern, ''),
@@ -503,7 +516,7 @@ export function cleanIngredientName(name) {
     .replace(/\s+or\s+.+$/i, '')
     .replace(prepTailPattern, '')
     .replace(/,\s*cooked(?:\s+.*)?$/i, '')
-    .replace(/\s*,?\s*(?:plus extra|extra|for serving|to serve).*$/i, '')
+    .replace(/(?:,\s*|\s+)(?:plus extra|for serving|to serve|extra(?=\s+(?:for|to)\b|$))\b.*$/i, '')
     .replace(/\s*,?\s*and\s*$/i, '')
     .replace(/\s+/g, ' ')
     .replace(/^[, ]+|[, ]+$/g, '')
@@ -548,7 +561,7 @@ function getIngredientQualifiers(text) {
     ),
   )?.[1]
   const extra = primary.match(
-    /\b(?:plus|extra|to taste|for serving|to serve)\b.*$/i,
+    /\b(?:plus|to taste|for serving|to serve|extra(?=\s+(?:for|to)\b|$))\b.*$/i,
   )?.[0]
   const parentheticalNotes = [...primary.matchAll(/\(([^)]+)\)/g)].map(
     (match) => match[1],

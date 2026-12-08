@@ -4,6 +4,7 @@ import { classifyRecipeBlock } from './recipeSignals.js'
 import { getHeading, startsWithQuantity, isNoiseLine, isMethodHeading, isStopHeading, isIngredientsHeading, isNutritionHeading } from './recipeText.js'
 
 export function isIngredientContinuation(text, servingSection = false) {
+  if (/^\(optional\)$/i.test(text)) return true
   if (/^optional\s*:\s*(?:\d|[¼½¾⅓⅔⅛⅜⅝⅞])/i.test(text)) return false
   return (
     /^(?:or\b|to serve\b|for serving\b|to taste\b|optional\b|plus\b|such as\b|and\b.*\bto serve\b)/i.test(text) ||
@@ -66,6 +67,14 @@ export function extractRecipeIngredients(lines) {
   for (let index = 0; index < lines.length; index += 1) {
     const line = lines[index]
     if (isIngredientsHeading(line.text) || isNoiseLine(line.text)) continue
+    if (/^\(optional\)$/i.test(line.text)) {
+      if (ingredients.length > (sections.at(-1)?.startIndex ?? 0)) {
+        ingredients[ingredients.length - 1] += ' ' + line.text
+      } else {
+        notes.push(line.text)
+      }
+      continue
+    }
     if (isNutritionHeading(line.text) && !ingredients.length) continue
     if (isStopHeading(line.text) || isMethodHeading(line.text)) break
     if (isIngredientPreferenceNote(line.text)) {

@@ -24,7 +24,7 @@ export function readRecipePageLines(text) {
     .flatMap((rawLine) => {
       const unlisted = rawLine
         .trim()
-        .replace(/^[-*\u2022]\s+/, '')
+        .replace(/^(?:[-*\u2022]\s+)+/, '')
         .replace(/^(?:\[[ x]\]|[\u25a1\u25a2\u2610])\s*/i, '')
       const headingLevel = unlisted.match(/^(#{1,6})\s+/)?.[1].length || 0
       const cleanLine = unlisted
@@ -99,6 +99,7 @@ export function isNoiseLine(text) {
       /^(?:skip to|jump to recipe|print(?: recipe)?$|pin recipe|save recipe)/,
       /^(?:shopping list|share|subscribe|newsletter|sign up|log in)/,
       /^(?:(?:add to|copy|print|save) (?:shopping list|ingredients)|cook mode)\b/,
+      /^(?:ready to shop\??|sign in to (?:shop|see your total price.*))$/,
       /^(?:privacy policy|terms|all rights reserved|by\s|author\b)/,
       /^(?:course|cuisine|keyword|calories)\b/,
       /^(?:try (?:our|the) app|keep the screen awake|showing items)/,
@@ -159,8 +160,9 @@ export function readMetadata(lines) {
       const candidate = inlineValue || lines[index + 1]?.text || ''
       let value = ''
       if (field === 'servings') {
-        // A serving range needs a person's choice, rather than a guessed number.
-        if (!/^\d+\s*(?:[-\u2013\u2014/]|to|or)\s*\d/i.test(candidate)) {
+        // Keep ranges and mixed portion labels in the source for human review.
+        if (!/^\d+\s*(?:[-\u2013\u2014/]|to|or)\s*\d/i.test(candidate) &&
+            !/^\d+\b.*(?:\b(?:and|plus|or)\b|\+)\s*\d/i.test(candidate)) {
           value = candidate.match(/^(\d+)\b/)?.[1] || ''
         }
       } else if (isTimeValue(candidate)) {

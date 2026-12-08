@@ -1,15 +1,15 @@
 {
-  "generatedAt": "2026-11-05T08:25:25.965Z",
+  "generatedAt": "2026-12-08T10:30:27.947Z",
   "engineVersions": {
     "schema": 1,
-    "recipe": "1.2.0",
+    "recipe": "1.2.1",
     "method": "1.0.0",
-    "parser": "production-b07e4b1+ingredient-preferences",
+    "parser": "production-b07e4b1+clipboard-qa",
     "cooking": "1.0.0",
     "timers": "1.0.0",
     "shopping": "1.0.0"
   },
-  "sourceFingerprint": "95f13c7d5e11ab3fb47819502a39b029874add143023d87da307980906984f2a",
+  "sourceFingerprint": "fbf41edb6cb778135ec3c69bcde9b16ec8435a3e4e20ff36c1d6c90e3bd8b34a",
   "baseline": {
     "existingTests": 217,
     "recipeCorpus": 57,
