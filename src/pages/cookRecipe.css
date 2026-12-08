@@ -59,3 +59,9 @@
 .cook-original summary { list-style: revert; cursor: pointer; color: #2d543b; min-height: 44px; font-size: .9rem; padding: 11px 0; }
 .cook-original p { font-size: .9rem; white-space: pre-line; overflow-wrap: anywhere; }
 .cook-original + .cook-tools { margin-top: 4px; }
+.cook-review-note { color: #664912; font-size: .88rem; margin: 0 3px 12px; }
+.cook-prep-cue { margin-bottom: 4px; }
+.cook-step-measures ul { display: grid; gap: 4px; }
+.cook-recipe-amounts { margin-top: 6px; }
+.cook-recipe-amounts > p { font-size: .8rem; font-weight: 600; color: #435c48; margin-bottom: 4px; }
+.cook-recipe-amounts li { font-weight: 500; }

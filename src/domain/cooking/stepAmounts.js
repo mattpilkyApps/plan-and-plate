@@ -29,6 +29,9 @@ const aliasable = /\b(oil|butter|flour|sugar|cheese|stock|milk|vinegar|cream|sal
 const uncertainUse = /\b(?:if|optional(?:ly)?|about|approximately|approx|roughly|around|up to|at least|as needed|to taste|a little|a splash|a drizzle|or|per|each|times|divide|split|measure|have|left|leftover)\b/i
 const reservation = /\b(?:reserve[ds]?|save[ds]?|set aside|keep)\b/i
 const softUse = /^(?:\s*,?\s+(?:mixture|blend|dressing|sauce|infusion|from|or|if|per|each|as needed|to taste)\b|\s*\/)/i
+// A clearly separate warming task hasn't spent any of the ingredient.
+const warmForLater = /(?:^|[.!?;]\s+)(?:heat|warm)\s+(?:the\s+)?$/i
+const standsAlone = /^\s+separately\s*(?:[.!?;]|$)/i
 const uncertainSource = /[~≈]|\b(?:or|about|approximately|approx|around|to taste|plus|extra|optional|heaped|rounded|level|juice of|zest of|divided into)\b|\d\s*[-–—]\s*\d/i
 
 function amountValue(raw) {
@@ -131,6 +134,8 @@ export function withStepAmounts(recipe, steps, servings) {
         measures.push(measure)
         if (reserve) entry.uncertain = true
         else entry.used += quantity
+      } else if (!prefix && warmForLater.test(before) && standsAlone.test(after)) {
+        // Leave the original warming instruction intact without debiting the recipe total.
       } else {
         for (const possible of entries) possible.uncertain = true
       }

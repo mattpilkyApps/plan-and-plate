@@ -4,9 +4,8 @@ import { Link, useParams, useSearchParams } from 'react-router-dom'
 import Pressable from '../components/ui/Pressable'
 import { recipes as samples } from '../data/sampleData'
 import { SAFETY_POLICY } from '../domain/cooking/compiler.js'
-import { cookingServings, customDuration, extendTimer, guideIdentity, guideSteps, restoreGuide, secondsLeft, timerTarget } from '../domain/cooking/recipeGuide.js'
-import { withStepAmounts } from '../domain/cooking/stepAmounts.js'
-import { formatIngredientForSingleUnit, parseIngredients } from '../utils/ingredientParser'
+import { cookingServings, customDuration, extendTimer, guideIdentity, restoreGuide, secondsLeft, timerTarget } from '../domain/cooking/recipeGuide.js'
+import { cookFlow } from '../domain/cooking/cookFlow.js'
 import { getRemovedRecipeIds, getSavedRecipes } from '../utils/localStorage'
 import { findRecipeByKey, getRecipeId, getRecipeKey, getVisibleRecipes } from '../utils/recipeKeys'
 import './cookRecipe.css'
@@ -23,7 +22,7 @@ function clockString(seconds) {
 // or turning punctuation inside temperatures, decimals or abbreviations
 // into steps. A timer still belongs to the entire source step.
 function instructionBlocks(text) {
-  if (text.length < 230) return [text]
+  if (text.length < 105) return [text]
   return text.split(/(?<=[.!?])\s+(?=(?:Add|Bake|Bring|Check|Combine|Cook|Cover|Fry|Heat|Leave|Mix|Meanwhile|Next|Place|Pour|Remove|Rest|Return|Reduce|Roast|Season|Serve|Simmer|Stir|Then|Transfer|Turn|Uncover|Whisk)\b)/)
 }
 
@@ -35,27 +34,36 @@ function initialGuide(key, steps) {
   }
 }
 
-function CookingIngredients({ recipe, servings }) {
-  const parsed = recipe.parsedIngredients?.length
-    ? recipe.parsedIngredients
-    : parseIngredients(recipe.ingredients || '')
-  const scale = servings / cookingServings(recipe.servings)
-  if (!parsed.length) return null
+function CookingIngredients({ ingredients, servings }) {
+  if (!ingredients.length) return null
   return (
     <details className="cook-ingredients">
-      <summary>Ingredients for {servings}</summary>
-      <ul>
-        {parsed.map((ingredient, index) => {
-          const quantity = Number(ingredient.quantity)
-          const unscaled = ingredient.rawText || ingredient.name
-          const text = scale !== 1 && Number.isFinite(quantity) && quantity > 0
-            ? formatIngredientForSingleUnit({ ...ingredient, quantity: String(Number((quantity * scale).toPrecision(8))) })
-            : unscaled
-          return <li key={index}>{text}</li>
-        })}
-      </ul>
-      {scale !== 1 && <p>Only confirmed amounts are scaled. Cooking times stay as written.</p>}
+      <summary>See all ingredients · {servings} {servings === 1 ? 'serving' : 'servings'}</summary>
+      <ul>{ingredients.map((ingredient, index) => <li key={index}>{ingredient}</li>)}</ul>
+      <p>An amount marked “original” hasn’t been adjusted for servings. Cooking times stay as written.</p>
     </details>
+  )
+}
+
+function StepPreparation({ active }) {
+  if (!active.measures.length && !active.cue && !active.recipeAmounts?.length &&
+      !active.checkAmount && !active.checkReference) return null
+  return (
+    <div className="cook-step-measures">
+      <h3>For this step</h3>
+      {active.cue && <p className="cook-prep-cue">{active.cue}</p>}
+      {active.measures.length > 0 && (
+        <ul>{active.measures.map((measure, index) => <li key={index}>{measure}</li>)}</ul>
+      )}
+      {active.recipeAmounts?.length > 0 && (
+        <div className="cook-recipe-amounts">
+          <p>Other ingredients · recipe totals</p>
+          <ul>{active.recipeAmounts.map((amount, index) => <li key={index}>{amount}</li>)}</ul>
+        </div>
+      )}
+      {active.checkAmount && <p className="cook-check-amount">Check the amount in the recipe. Not every portion could be measured.</p>}
+      {active.checkReference && <p className="cook-check-amount">Check what “the slices” refers to before continuing.</p>}
+    </div>
   )
 }
 
@@ -78,7 +86,8 @@ function TimerControls({ id, target, now, title, onUpdate }) {
   )
 }
 
-function GuideSession({ recipe, steps, servings, storageKey }) {
+function GuideSession({ recipe, flow, servings, storageKey }) {
+  const { steps, ingredients, needsReview } = flow
   const [session, setSession] = useState(() => initialGuide(storageKey, steps))
   const [now, setNow] = useState(() => Date.now())
   const [saveFailed, setSaveFailed] = useState(false)
@@ -191,7 +200,10 @@ function GuideSession({ recipe, steps, servings, storageKey }) {
       </Link>
       <p className="eyebrow">Chef Mode · {servings} {servings === 1 ? 'serving' : 'servings'}</p>
       <h1>{recipe.name}</h1>
-      <CookingIngredients recipe={recipe} servings={servings} />
+      <CookingIngredients ingredients={ingredients} servings={servings} />
+      {step === 0 && !complete && needsReview && (
+        <p className="cook-review-note">A few steps need a check. Chef Mode flags unclear ingredients or portions instead of filling them in.</p>
+      )}
       <section className="cook-step" aria-label={complete ? 'Recipe complete' : 'Current cooking step'}>
         <div className="cook-progress-row">
           <p className="cook-progress">{complete ? 'All steps reviewed' : active.stage || 'Method'}</p>
@@ -203,15 +215,7 @@ function GuideSession({ recipe, steps, servings, storageKey }) {
             <span key={index}>{block}</span>,
           )}
         </h2>
-        {!complete && (active.measures.length > 0 || active.checkAmount) && (
-          <div className="cook-step-measures">
-            <h3>For this step</h3>
-            {active.measures.length > 0 && (
-              <ul>{active.measures.map((measure, index) => <li key={index}>{measure}</li>)}</ul>
-            )}
-            {active.checkAmount && <p className="cook-check-amount">Check the amount in the recipe. Not every portion in this step could be measured.</p>}
-          </div>
-        )}
+        {!complete && <StepPreparation active={active} />}
         {!complete && active.instruction !== active.text && (
           <details className="cook-original" key={active.id}>
             <summary>Original wording</summary>
@@ -305,8 +309,9 @@ export default function CookRecipe() {
   const [search] = useSearchParams()
   const [recipes] = useState(() => getVisibleRecipes(getSavedRecipes(), samples, getRemovedRecipeIds()))
   const recipe = findRecipeByKey(recipes, recipeKey)
-  const steps = guideSteps(recipe)
-  if (!recipe || !steps.length) {
+  const servings = cookingServings(search.get('servings'), recipe?.servings)
+  const flow = recipe ? cookFlow(recipe, servings) : null
+  if (!flow?.steps.length) {
     return (
       <div className="empty-panel">
         <h1>{recipe ? 'No cooking steps yet' : 'Recipe not found'}</h1>
@@ -317,7 +322,6 @@ export default function CookRecipe() {
       </div>
     )
   }
-  const servings = cookingServings(search.get('servings'), recipe.servings)
-  const key = guideIdentity(getRecipeId(recipe), steps, servings)
-  return <GuideSession key={key} recipe={recipe} steps={withStepAmounts(recipe, steps, servings)} servings={servings} storageKey={key} />
+  const key = guideIdentity(getRecipeId(recipe), flow.steps, servings)
+  return <GuideSession key={key} recipe={recipe} flow={flow} servings={servings} storageKey={key} />
 }
