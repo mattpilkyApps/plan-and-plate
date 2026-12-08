@@ -5,6 +5,7 @@ import {
   Route,
   Routes,
   useLocation,
+  useMatch,
   Link,
 } from 'react-router-dom'
 import { Settings, Leaf } from 'lucide-react'
@@ -18,11 +19,13 @@ import { getCurrentWeekKey, reanchorWeek } from './utils/plannerWeeks'
 import Planner from './pages/Planner'
 const Recipes = lazy(() => import('./pages/Recipes'))
 const RecipeDetail = lazy(() => import('./pages/RecipeDetail'))
+const CookRecipe = lazy(() => import('./pages/CookRecipe'))
 const AddRecipe = lazy(() => import('./pages/AddRecipe'))
 const Shopping = lazy(() => import('./pages/Shopping'))
 
 function AppShell() {
   const location = useLocation()
+  const cooking = useMatch('/recipes/:recipeKey/cook')
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [weekStart, setWeekStart] = useState(
     () => getPlannerSettings().weekStartDay,
@@ -73,7 +76,7 @@ function AppShell() {
       <a href="#main-content" className="skip-link">
         Skip to content
       </a>
-      <header className="app-header">
+      {!cooking && <header className="app-header">
         <Link to="/planner" aria-label="Plan & Plate home">
           <Brand />
         </Link>
@@ -90,7 +93,7 @@ function AppShell() {
         >
           <Settings size={21} strokeWidth={1.6} />
         </button>
-      </header>
+      </header>}
       {offline && (
         <p className="offline-note" role="status">
           Offline · Your changes stay saved on this device.
@@ -112,6 +115,7 @@ function AppShell() {
               <Route path="/recipes" element={<Recipes />} />
               <Route path="/recipes/add" element={<AddRecipe />} />
               <Route path="/recipes/:recipeKey/edit" element={<AddRecipe />} />
+              <Route path="/recipes/:recipeKey/cook" element={<CookRecipe />} />
               <Route path="/recipes/:recipeKey" element={<RecipeDetail />} />
               <Route path="/shopping" element={<Shopping />} />
               <Route
@@ -129,7 +133,7 @@ function AppShell() {
           </div>
         </Suspense>
       </main>
-      <BottomNav />
+      {!cooking && <BottomNav />}
       <StatusToast
         show={storageError}
         tone="danger"

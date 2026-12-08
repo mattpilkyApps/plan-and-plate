@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   ArrowRight,
   BookOpen,
+  ChefHat,
   ChevronDown,
   Copy,
   Heart,
@@ -492,6 +493,14 @@ export default function Planner() {
           onClose={() => setActionMeal(null)}
         >
           <div className="menu-list">
+            {(currentRecipe?.method?.length || currentRecipe?.instructions?.length) > 0 && (
+              <Pressable
+                variant="primary"
+                to={`/recipes/${getRecipeKey(currentRecipe)}/cook?servings=${Number(actionMeal.plannedServings)}`}
+              >
+                <ChefHat size={18} /> Cook this meal
+              </Pressable>
+            )}
             {currentRecipe && (
               <Pressable onClick={() => viewRecipe(currentRecipe)}>
                 <BookOpen size={18} />

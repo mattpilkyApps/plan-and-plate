@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   BookOpen,
   CalendarDays,
+  ChefHat,
   Check,
   Clock,
   Heart,
@@ -170,6 +171,15 @@ export default function RecipeDetail() {
           <p className="detail-description">{recipe.description}</p>
         )}
         <div className="detail-primary-actions">
+          {steps.length > 0 && (
+            <Pressable
+              to={`/recipes/${getRecipeKey(recipe)}/cook?servings=${Number(servings)}`}
+              variant="primary"
+              className="detail-cook-action"
+            >
+              <ChefHat size={19} /> Start cooking
+            </Pressable>
+          )}
           <Pressable variant="primary" onClick={() => setShowPlan(true)}>
             <CalendarDays size={19} />
             Add to planner
