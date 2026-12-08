@@ -234,7 +234,7 @@ function GuideSession({ recipe, flow, servings, storageKey, onChooseMethod }) {
         {complete && <p>Check that the food is ready before serving. A timer can’t tell you whether it’s cooked through.</p>}
         {complete && flow.storage?.length > 0 && (
           <details className="cook-original">
-            <summary>Storage notes from the recipe</summary>
+            <summary>After-cooking notes from the recipe</summary>
             {flow.storage.map((line, index) => <p key={index}>{line}</p>)}
           </details>
         )}

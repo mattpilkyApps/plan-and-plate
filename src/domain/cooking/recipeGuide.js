@@ -88,7 +88,9 @@ export function stepTimer(text) {
     : null
 }
 
-const explicitStage = /^(?:#{1,6}\s+)?((?:(?:for|to make|to assemble|to finish|to prepare)\s+the\s+[\p{L}\p{N} &’'/-]+|to cook in\s+[\p{L}\p{N} &’'/-]+(?:\s+\([\p{L}\p{N} ]+\))?|before you start|prep|preparation|assembly|assemble|to serve|to store|sauce|white sauce|cheese sauce|béchamel|ragu|ragù|filling|gravy|stir[- ]fry))\s*:?\s*$/iu
+const explicitStage = /^(?:#{1,6}\s+)?((?:(?:for|to make|to assemble|to finish|to prepare)\s+the\s+[\p{L}\p{N} &’'/-]+|to cook in\s+[\p{L}\p{N} &’'/-]+(?:\s+\([\p{L}\p{N} ]+\))?|before you start|prep|preparation|assembly|assemble|to serve|to store|to dispose of (?:used )?(?:cooking )?oil|sauce|white sauce|cheese sauce|béchamel|ragu|ragù|filling|gravy|stir[- ]fry))\s*:?\s*$/iu
+const colonPhase = /^((?:(?:[\p{L}’'-]+\s+){0,5}(?:marinade|rice|saffron|biryani|frying|crumbing|layering|stew|risotto|finishes|sauce)|(?:marinate|brown|dry brine|prepare|assemble|adjust|slow[- ]cook)\b[\p{L}\p{N} &’'/-]{0,55}))\s*:\s*$/iu
+const phaseHeading = (text) => explicitStage.exec(text) || colonPhase.exec(text)
 export const inlineStage = /^((?:to make|to assemble|to finish|to prepare) the [\p{L}\p{N} &’'/-]{1,55}):\s+(?=\S)/iu
 const labelOnly = /^(?:step|stage)\s+\d+\s*[:.]?$/i
 const inlineLabel = /^\s*(?:\d+[.)]\s+|step\s+\d+\s*[:.]?\s+)/i
@@ -106,8 +108,8 @@ function savedRows(method) {
       const value = line.trim()
       const last = rows.at(-1)
       if (!value) continue
-      if (!last || explicitStage.test(value) || labelOnly.test(value) || inlineLabel.test(value) ||
-          explicitStage.test(last) || labelOnly.test(last)) rows.push(value)
+      if (!last || phaseHeading(value) || labelOnly.test(value) || inlineLabel.test(value) ||
+          phaseHeading(last) || labelOnly.test(last)) rows.push(value)
       else rows[rows.length - 1] += '\n' + value
     }
     return rows
@@ -121,7 +123,7 @@ export function guideSteps(recipe) {
   for (const row of savedRows(method)) {
     const text = row.trim()
     if (!text || labelOnly.test(text)) continue
-    const heading = explicitStage.exec(text)
+    const heading = phaseHeading(text)
     if (heading) {
       stage = heading[1].trim()
       continue

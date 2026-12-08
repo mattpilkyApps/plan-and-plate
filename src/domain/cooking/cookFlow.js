@@ -235,8 +235,9 @@ export function cookFlow(recipe, servings, choice = null) {
   const requested = cookingServings(servings, base)
   const choices = methodChoices(source)
   let storage = []
-  const storageAt = source.findIndex(({ stage }) => stage.toLowerCase() === 'to store')
-  if (storageAt > 0 && source.slice(storageAt).every(({ stage }) => stage.toLowerCase() === 'to store')) {
+  const afterCooking = ({ stage }) => /^to (?:store|dispose of (?:used )?(?:cooking )?oil)$/i.test(stage)
+  const storageAt = source.findIndex(afterCooking)
+  if (storageAt > 0 && source.slice(storageAt).every(afterCooking)) {
     storage = source.slice(storageAt).map(({ text }) => text)
     source = source.slice(0, storageAt)
   }

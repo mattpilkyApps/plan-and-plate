@@ -17,6 +17,9 @@ export function isIngredientContinuation(text, servingSection = false) {
   )
 }
 
+// Plain clipboard copies routinely lose the heading level from recipe cards.
+const componentLabel = /^(?:[\p{L}’'-]+\s+){0,4}(?:tangzhong|roux|ragu(?: bolognese)?|ragù|ragout|sauce|béchamel|lasagna|lasagne|brownies|cake|frosting|icing|batter|topping|filling|dressing|pastry|dough|crust|assembly|marinade|dredge|crumbing|seasoning|stew|curry|glaze|wash|preferment|levain|ingredients)$/iu
+const colonComponent = /^(?:[\p{L}’'-]+\s+){0,5}(?:rice|saffron|biryani|garnish|beef|coating|dusting|frying|layering|risotto|finishes|serving|pork)$/iu
 export function isIngredientSubsection(line, nextLine) {
   const text = getHeading(line.text).replace(/[*†]+$/, '').replace(/\s*\([^)]*\)$/, '').trim()
   if (!line.headingLevel && /^(?:for greasing|for dusting|for drizzling|for brushing)\b/i.test(text)) return false
@@ -25,10 +28,14 @@ export function isIngredientSubsection(line, nextLine) {
     !isIngredientContinuation(nextLine.text)
   return (
     /^for\s+(?:the\s+)?/i.test(text) ||
-    (!line.bullet && /^(?:tangzhong|roux|ragu(?: bolognese)?|ragù|ragout|cheese sauce|white sauce|béchamel|lasagna|lasagne|brownies|cake|frosting|icing|batter|topping|filling|dressing|sauce|pastry|dough|crust|assembly)$/i.test(text) &&
-      nextStartsIngredient && (line.text.endsWith(':') || startsWithQuantity(nextLine.text))) ||
+    (!line.bullet && nextStartsIngredient && (
+      (startsWithQuantity(nextLine.text) &&
+        /^(?:tangzhong|roux|ragu(?: bolognese)?|ragù|ragout|sauce|white sauce|cheese sauce|béchamel|dough|batter|filling|icing|topping|frosting|dressing|pastry|crust|marinade|curry|egg wash|preferment|stiff levain|glaze|mashed potato|cheesy crust|soy marinated tofu|sesame rice|spicy peanut sauce|other ingredients|base recipe|assembly|lasagna|lasagne|biryani|finishes)$/i.test(text)) ||
+      (line.text.endsWith(':') && (componentLabel.test(text) || colonComponent.test(text) ||
+        /^(?:crispy onions|mushrooms|the rest of your ingredients|to (?:cook|marinate|prepare|complete|roast|make)\b.*)$/i.test(text)))
+    )) ||
     (line.headingLevel > 0 && !startsWithQuantity(text) && !isIngredientContinuation(text)) ||
-    (/^(?:to serve|for serving|optional(?: toppings?| garnishes?)?)$/i.test(text) &&
+    (/^(?:to serve|for serving|garnish(?:es)?|optional(?: ingredients| toppings?| garnishes?)?)$/i.test(text) &&
       (line.headingLevel > 0 || line.text.endsWith(':') || nextStartsIngredient))
   )
 }
@@ -82,6 +89,10 @@ export function extractRecipeIngredients(lines) {
     if (ingredients.length && /^you will need:?$/i.test(line.text) &&
         /^(?:an?\s+)?(?:pasta machine|food processor|blender|cake tin|rolling pin|piping bag|kitchen thermometer)\b/i.test(lines[index + 1]?.text || '')) break
     if (isIngredientsHeading(line.text) || isNoiseLine(line.text)) continue
+    if (/^\s*(?:[*†]+\s*)?(?:for best results, measure ingredients|use the greater amount in the winter)\b/i.test(line.text)) {
+      notes.push(line.text)
+      continue
+    }
     if (/^\s*(?:[*†]+\s*)?see\s+(?:[“"]?tips?\b|test kitchen note\b)/i.test(line.text)) {
       notes.push(line.text)
       continue

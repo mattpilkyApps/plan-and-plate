@@ -103,7 +103,8 @@ export function indexRecipeSections(lines) {
       continue
     }
     if (isNoiseLine(line.text) || type === 'FOOTER') continue
-    if (methodStart < 0 && !isIngredientContinuation(line.text) && isStrongMethodStart(methodLead(lines, index), { requireOpening: ingredientStart < 0 || line.bullet })) {
+    if (methodStart < 0 && !(ingredientStart >= 0 && isBareIngredient(line)) &&
+        !isIngredientContinuation(line.text) && isStrongMethodStart(methodLead(lines, index), { requireOpening: ingredientStart < 0 || line.bullet })) {
       methodStart = index
       methodEvidence = 'inferred'
       continue
