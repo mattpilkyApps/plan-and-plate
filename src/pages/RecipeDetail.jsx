@@ -21,6 +21,7 @@ import BottomSheet from '../components/ui/BottomSheet'
 import Pressable from '../components/ui/Pressable'
 import StatusToast from '../components/ui/StatusToast'
 import { recipes as samples } from '../data/sampleData'
+import { BASE_VARIANT, recipeVariants, withRecipeVariant } from '../domain/cooking/recipeVariants.js'
 import { guideSteps } from '../domain/cooking/recipeGuide.js'
 import {
   createLocalId,
@@ -55,6 +56,7 @@ export default function RecipeDetail() {
   const [metadata, setMetadata] = useState(getRecipeMetadata)
   const [tab, setTab] = useState('ingredients')
   const [servings, setServings] = useState(recipe?.servings || 1)
+  const [variation, setVariation] = useState('')
   const [checked, setChecked] = useState([])
   const [showPlan, setShowPlan] = useState(false)
   const [options, setOptions] = useState(false)
@@ -79,10 +81,13 @@ export default function RecipeDetail() {
     )
   const id = getRecipeId(recipe)
   const favourite = getRecipeStats(id, metadata).favourite
-  const ingredients = recipe.parsedIngredients?.length
-    ? recipe.parsedIngredients
-    : parseIngredients(recipe.ingredients || '')
   const steps = guideSteps(recipe)
+  const variants = recipeVariants(recipe, steps)
+  const selectedVariation = variants?.labels.includes(variation) ? variation : BASE_VARIANT
+  const selectedRecipe = withRecipeVariant(recipe, selectedVariation, variants)
+  const ingredients = selectedRecipe.parsedIngredients?.length
+    ? selectedRecipe.parsedIngredients
+    : parseIngredients(selectedRecipe.ingredients || '')
   const scale = Number(servings) / (Number(recipe.servings) || 1)
   function addToWeek() {
     const item = {
@@ -90,6 +95,7 @@ export default function RecipeDetail() {
       recipeName: recipe.name,
       recipeId: id,
       plannedServings: Number(servings),
+      ...(variants ? { recipeVariant: selectedVariation } : {}),
       image: recipe.image || '',
       icon: recipe.icon || '',
       mealType: recipe.mealType || 'Dinner',
@@ -166,10 +172,19 @@ export default function RecipeDetail() {
         {recipe.description && (
           <p className="detail-description">{recipe.description}</p>
         )}
+        {variants && (
+          <label className="field mb-3">
+            Recipe variation
+            <select value={selectedVariation} onChange={(event) => { setVariation(event.target.value); setChecked([]) }}>
+              {variants.labels.map((label) => <option key={label}>{label}</option>)}
+            </select>
+            <span className="helper">The planner and shopping list use this variation.</span>
+          </label>
+        )}
         <div className="detail-primary-actions">
           {steps.length > 0 && (
             <Pressable
-              to={`/recipes/${getRecipeKey(recipe)}/cook?servings=${Number(servings)}`}
+              to={`/recipes/${getRecipeKey(recipe)}/cook?servings=${Number(servings)}${variants ? `&method=${encodeURIComponent(selectedVariation)}` : ''}`}
               variant="primary"
               className="detail-cook-action"
             >
@@ -365,6 +380,7 @@ export default function RecipeDetail() {
         <AddToPlannerModal
           recipe={recipe}
           initialServings={servings}
+          recipeVariant={variants ? selectedVariation : undefined}
           onClose={() => setShowPlan(false)}
           onSaved={(text) => {
             setShowPlan(false)

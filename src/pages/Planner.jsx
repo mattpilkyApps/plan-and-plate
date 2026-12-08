@@ -24,6 +24,7 @@ import RecipeImage from '../components/RecipeImage'
 import BottomSheet from '../components/ui/BottomSheet'
 import Pressable from '../components/ui/Pressable'
 import StatusToast from '../components/ui/StatusToast'
+import { BASE_VARIANT, recipeVariants } from '../domain/cooking/recipeVariants.js'
 import usePlanner from '../hooks/usePlanner'
 import { createLocalId, getPlannedMealsForWeek } from '../utils/localStorage'
 import { shiftWeekKey } from '../utils/plannerWeeks'
@@ -270,6 +271,8 @@ export default function Planner() {
   const currentRecipe =
     actionMeal &&
     recipes.find((recipe) => (recipe.id || recipe.name) === actionMeal.recipeId)
+  const plannedVariants = currentRecipe ? recipeVariants(currentRecipe) : null
+  const plannedVariant = plannedVariants?.labels.includes(actionMeal?.recipeVariant) ? actionMeal.recipeVariant : BASE_VARIANT
   return (
     <div className="planner-layout">
       <section className="planner-main">
@@ -496,7 +499,7 @@ export default function Planner() {
             {(currentRecipe?.method?.length || currentRecipe?.instructions?.length) > 0 && (
               <Pressable
                 variant="primary"
-                to={`/recipes/${getRecipeKey(currentRecipe)}/cook?servings=${Number(actionMeal.plannedServings)}`}
+                to={`/recipes/${getRecipeKey(currentRecipe)}/cook?servings=${Number(actionMeal.plannedServings)}${plannedVariants ? `&variant=${encodeURIComponent(plannedVariant)}` : ''}`}
               >
                 <ChefHat size={18} /> Cook this meal
               </Pressable>

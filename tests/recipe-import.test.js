@@ -245,3 +245,47 @@ test('incomplete stored values are handled without silently replacing their orig
   assert.equal(data.get('plan-and-plate-recipes'), 'null')
   assert.equal(data.get('plan-and-plate-planned-meals-by-week'), '[]')
 })
+
+test('whole-page clipboard recovers one corroborated recipe, not the shop menu', () => {
+  const copy = `Skip to main content
+Shop
+Class schedule
+Older recipes
+Apple and Pear Compote
+Fruit
+Apple and Pear Compote
+Updated on July 9, 2024
+Serves 4
+Ingredients
+4 apples
+(about 600g)
+2 pears
+Instructions
+Peel the apples and pears, then cut them into chunks.
+Simmer the fruit for 20 minutes.
+Tips from our bakers
+Bake the fruit at 180°C for 15 minutes if you want a thicker compote.
+Shop`
+  const parsed = parsePastedRecipe(copy)
+  assert.equal(parsed.name, 'Apple and Pear Compote')
+  assert.equal(parsed.servings, '4')
+  assert.equal(parsed.ingredients.split('\n').length, 2)
+  assert.match(parsed.ingredients, /4 apples.*about 600g/)
+  assert.doesNotMatch(parsed.method, /thicker compote/)
+  assert.match(parsed.notes, /thicker compote/)
+})
+
+test('whole-page clipboard does not select between two different recipe cards', () => {
+  const a = `Apple and Pear Compote
+Apple and Pear Compote
+Serves 4
+Ingredients
+4 apples
+2 pears
+Instructions
+Peel the apples and pears.
+Simmer for 20 minutes.
+Shop`
+  const b = a.replaceAll('Apple and Pear Compote', 'Fresh Baked Apple Slices').replace('Serves 4', 'Serves 3')
+  assert.equal(parsePastedRecipe('Skip to main content\nShop\n'+ a +'\n'+ b).method, '')
+})

@@ -3,6 +3,7 @@ import {
   parseIngredientLine,
   parseIngredients,
 } from './ingredientParser.js'
+import { withRecipeVariant } from '../domain/cooking/recipeVariants.js'
 import { getSpecificShoppingCategory, matchesShoppingKeyword } from './shoppingProductCatalog.js'
 
 export const shoppingCategoryOptions = [
@@ -516,7 +517,8 @@ export function generateShoppingGroups(
       return
     }
 
-    getRecipeIngredients(recipe).forEach((ingredient, index) => {
+    const scoped = withRecipeVariant(recipe, plannedMeal.recipeVariant)
+    getRecipeIngredients(scoped).forEach((ingredient, index) => {
       const itemId = `${plannedMeal.id}-${index}-${ingredient.rawText}`
 
       const scale = getServingScale(plannedMeal, recipe)

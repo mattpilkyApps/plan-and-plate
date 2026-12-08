@@ -152,3 +152,45 @@ for (const fixture of recipeCorpus) {
     }
   })
 }
+
+test('numbered stage labels and inline assembly preserve the next actual step', () => {
+  const flow = cookFlow({ servings: 4, ingredients: '2 potatoes', method: [
+    '1. To Prepare the Vegetables',
+    'Peel the potatoes.',
+    'To Assemble: Put the potatoes in the pan.',
+    'To Cook: The First Fry',
+    'Fry for 2 minutes.',
+    'The Second Fry',
+    'Fry again for 1 minute.',
+  ] }, 4)
+  assert.deepEqual(flow.steps.map((step) => step.stage),
+    ['To Prepare the Vegetables', 'To Assemble', 'To Cook: The First Fry', 'The Second Fry'])
+  assert.match(flow.steps[1].instruction, /^Put the potatoes/)
+  assert.equal(flow.steps[2].timers[0].seconds, 120)
+})
+
+test('explicit oven and fryer choices separate preheat and cook times but share serving', () => {
+  const recipe = { servings: 2, ingredients: '2 pears\n1 tbsp sugar', method: [
+    'Heat the oven to 200C or preheat the air fryer to 170C for 3 mins. Line a tray with foil for the oven method. Place the pears, cut-side up, in the oven or the air fryer for both methods. Sprinkle the sugar over the pears. For the oven method, roast the pears for 15–17 mins until soft. For the air fryer method, cook the pears for 6–8 mins until soft.',
+    'Divide between 2 bowls and serve.',
+  ] }
+  const oven = cookFlow(recipe, 2, 'Oven')
+  const air = cookFlow(recipe, 4, 'Air fryer')
+  assert.deepEqual(oven.choices, ['Oven', 'Air fryer'])
+  assert.deepEqual(oven.steps.flatMap((step) => step.timers.map((timer) => timer.seconds)), [900])
+  assert.deepEqual(air.steps.flatMap((step) => step.timers.map((timer) => timer.seconds)), [180, 360])
+  assert.equal(air.steps.filter((step) => step.text.includes('Divide')).length, 1)
+  assert.equal(air.steps.at(-1).checkScale, true)
+  assert.ok(!air.steps.some((step) => step.instruction.includes('200C')))
+  assert.ok(air.steps[0].originalText.includes('200C'))
+})
+
+test('an unsplittable combination offers no conflicting preset', () => {
+  const flow = cookFlow({
+    ingredients: '1 pear', servings: 1,
+    method: 'Cook the pear in the oven or air fryer. For the air fryer, cook for 8 minutes.',
+  }, 1)
+  assert.equal(flow.choices.length, 0)
+  assert.equal(flow.steps[0].checkRoute, true)
+  assert.deepEqual(flow.steps[0].timers, [])
+})

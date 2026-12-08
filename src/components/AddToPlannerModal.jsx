@@ -18,6 +18,7 @@ import {
 export default function AddToPlannerModal({
   recipe,
   initialServings,
+  recipeVariant,
   onClose,
   onSaved,
 }) {
@@ -52,6 +53,7 @@ export default function AddToPlannerModal({
       image: recipe.image || '',
       icon: recipe.icon || '',
       plannedServings: Number(servings),
+      ...(recipeVariant ? { recipeVariant } : {}),
     }
     const result = savePlannedMeal(meal, week)
     if (!result.some((saved) => saved.id === meal.id)) {
@@ -65,6 +67,7 @@ export default function AddToPlannerModal({
   return (
     <BottomSheet title="Make it a date" eyebrow={recipe.name} onClose={onClose}>
       <form className="form-stack" onSubmit={save}>
+        {recipeVariant && <p className="helper">Recipe variation: {recipeVariant}</p>}
         <div className="plan-sheet-week">
           <button
             type="button"

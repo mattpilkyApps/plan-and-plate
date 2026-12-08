@@ -88,10 +88,26 @@ export function stepTimer(text) {
     : null
 }
 
-const explicitStage = /^(?:#{1,6}\s+)?((?:(?:for|to make|to assemble|to finish|to prepare)\s+the\s+[\p{L}\p{N} &’'/-]+|to cook in\s+[\p{L}\p{N} &’'/-]+(?:\s+\([\p{L}\p{N} ]+\))?|before you start|prep|preparation|assembly|assemble|to serve|to store|to dispose of (?:used )?(?:cooking )?oil|sauce|white sauce|cheese sauce|béchamel|ragu|ragù|filling|gravy|stir[- ]fry))\s*:?\s*$/iu
-const colonPhase = /^((?:(?:[\p{L}’'-]+\s+){0,5}(?:marinade|rice|saffron|biryani|frying|crumbing|layering|stew|risotto|finishes|sauce)|(?:marinate|brown|dry brine|prepare|assemble|adjust|slow[- ]cook)\b[\p{L}\p{N} &’'/-]{0,55}))\s*:\s*$/iu
-const phaseHeading = (text) => explicitStage.exec(text) || colonPhase.exec(text)
-export const inlineStage = /^((?:to make|to assemble|to finish|to prepare) the [\p{L}\p{N} &’'/-]{1,55}):\s+(?=\S)/iu
+const explicitStage = /^(?:(?:for|to make|to mix|to prepare|to finish|to assemble|to layer|to wrap|to bread|to steam|to loosen|to shape|to cook)\s+the\s+.+|to cook in\s+.+|to make [\p{L}\p{N} &’'/-]{2,40}|to cook:\s+the (?:first|second) fry|to (?:serve|store|cook|assemble|shape and serve|finish(?: and bake)(?: the .+)?|dispose of (?:used )?(?:cooking )?oil)|before (?:you|we) start|prep|preparation|assembly|assemble|sauce|white sauce|cheese sauce|béchamel|ragu|ragù|filling|gravy|stir[- ]fry|storage information|base recipe instructions|.+ variation instructions|the (?:first|second) fry)$/iu
+const colonPhase = /^(?:assembling & baking|(?:first|next),\s+.{1,76}|(?:[\p{L}’'-]+\s+){0,5}(?:marinade|rice|saffron|biryani|frying|crumbing|layering|stew|risotto|finishes|sauce|pie|fish|mashed potato|onions|baking)|(?:first,|next,|to cook:|make the|assemble the|steam$|pan-fry the|marinate|brown|dry brine|prepare|assemble|adjust|slow[- ]cook)\b.{0,62})$/iu
+const componentPhase = /^(?:eggplant|meat sauce|bechamel sauce|garlic butter mushrooms|risotto|finishes)$/iu
+const variantHeading = /^(.+?) variation instructions$/i
+export function variationName(label) {
+  return variantHeading.exec(label)?.[1]?.trim() || ''
+}
+
+function phaseHeading(text) {
+  const source = text.replace(/^#{1,6}\s+/, '').trim()
+  const title = source.replace(/:\s*$/, '').replace(/\s*\([^()]*\)$/, '').replace(/…$/, '').trim()
+  if (!title || title.length > 83 || /[.?!](?:\s|$)|[\n;]/.test(title)) return ''
+  if (explicitStage.test(title) || componentPhase.test(title) || (source.endsWith(':') && colonPhase.test(title))) {
+    // Keep a source qualifier such as a quantity, optional note or pan size on the stage.
+    return source.replace(/:\s*$/, '').replace(/…$/, '')
+  }
+  return ''
+}
+
+export const inlineStage = /^((?:to make|to mix|to assemble|to finish|to prepare) (?:the )?[\p{L}\p{N} &’'/-]{1,50}|to assemble|to finish|to shape and serve):\s+(?=\S)/iu
 const labelOnly = /^(?:step|stage)\s+\d+\s*[:.]?$/i
 const inlineLabel = /^\s*(?:\d+[.)]\s+|step\s+\d+\s*[:.]?\s+)/i
 
@@ -123,12 +139,12 @@ export function guideSteps(recipe) {
   for (const row of savedRows(method)) {
     const text = row.trim()
     if (!text || labelOnly.test(text)) continue
-    const heading = phaseHeading(text)
+    const instruction = text.replace(inlineLabel, '').trim()
+    const heading = phaseHeading(instruction)
     if (heading) {
-      stage = heading[1].trim()
+      stage = heading
       continue
     }
-    const instruction = text.replace(inlineLabel, '').trim()
     if (!instruction) continue
     const phase = inlineStage.exec(instruction)
     if (phase) stage = phase[1]

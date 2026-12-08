@@ -47,7 +47,7 @@ function CookingIngredients({ ingredients, servings }) {
 
 function StepPreparation({ active }) {
   if (!active.measures.length && !active.cue && !active.recipeAmounts?.length &&
-      !active.checkAmount && !active.checkReference && !active.checkScale && !active.prep?.length) return null
+      !active.checkRoute && !active.checkAmount && !active.checkReference && !active.checkScale && !active.prep?.length) return null
   return (
     <div className="cook-step-measures">
       <h3>For this step</h3>
@@ -67,6 +67,7 @@ function StepPreparation({ active }) {
           <ul>{active.recipeAmounts.map((amount, index) => <li key={index}>{amount}</li>)}</ul>
         </div>
       )}
+      {active.checkRoute && <p className="cook-check-amount">This step is conditional. Follow the timing for your method only; no preset is offered.</p>}
       {active.checkAmount && <p className="cook-check-amount">Check the amount in the recipe. Not every portion could be measured.</p>}
       {active.checkScale && <p className="cook-check-amount">Some quantities in the original method haven’t been rescaled. Check them before using this step.</p>}
       {active.checkReference && <p className="cook-check-amount">Check what “the slices” refers to before continuing.</p>}
@@ -207,7 +208,9 @@ function GuideSession({ recipe, flow, servings, storageKey, onChooseMethod }) {
       </Link>
       <p className="eyebrow">Chef Mode · {servings} {servings === 1 ? 'serving' : 'servings'}</p>
       <h1>{recipe.name}</h1>
-      {flow.selected && <button className="cook-switch-method" type="button" onClick={onChooseMethod}>Change cooking method</button>}
+      {flow.selected && flow.choiceKind === 'variant' && <p className="cook-review-note">{flow.selected}</p>}
+      {flow.selected && onChooseMethod && <button className="cook-switch-method" type="button" onClick={onChooseMethod}>{flow.choiceKind === 'variant' ? 'Change recipe variation' : 'Change cooking method'}</button>}
+      {flow.unlinkedVariant && <p className="cook-review-note">The ingredients couldn’t be matched to each variation. Check the original ingredient list before cooking or shopping.</p>}
       {flow.batchLimited && <p className="cook-review-note">The source gives batch instructions for {servings} servings. This guide uses the original amounts.</p>}
       <CookingIngredients ingredients={ingredients} servings={servings} />
       {step === 0 && !complete && needsReview && (
@@ -225,10 +228,10 @@ function GuideSession({ recipe, flow, servings, storageKey, onChooseMethod }) {
           )}
         </h2>
         {!complete && <StepPreparation active={active} />}
-        {!complete && active.instruction !== active.text && (
+        {!complete && (active.originalText || active.instruction !== active.text) && (
           <details className="cook-original" key={active.id}>
             <summary>Original wording</summary>
-            <p>{active.text}</p>
+            <p>{active.originalText || active.text}</p>
           </details>
         )}
         {complete && <p>Check that the food is ready before serving. A timer can’t tell you whether it’s cooked through.</p>}
@@ -325,7 +328,8 @@ export default function CookRecipe() {
   const [recipes] = useState(() => getVisibleRecipes(getSavedRecipes(), samples, getRemovedRecipeIds()))
   const recipe = findRecipeByKey(recipes, recipeKey)
   const servings = cookingServings(search.get('servings'), recipe?.servings)
-  const flow = recipe ? cookFlow(recipe, servings, search.get('method')) : null
+  const plannedVariant = search.get('variant')
+  const flow = recipe ? cookFlow(recipe, servings, plannedVariant || search.get('method')) : null
   if (!flow?.steps.length) {
     return (
       <div className="empty-panel">
@@ -348,8 +352,8 @@ export default function CookRecipe() {
       <article className="cook-guide">
         <Link className="cook-return" to={`/recipes/${getRecipeKey(recipe)}`}><ArrowLeft size={16} /> Back to recipe</Link>
         <p className="eyebrow">Chef Mode · {recipe.name}</p>
-        <h1>Choose a cooking method</h1>
-        <p>The recipe gives you two options. Pick the pan you’re using. You only need to follow one path.</p>
+        <h1>{flow.choiceKind === 'variant' ? 'Choose a recipe variation' : 'Choose a cooking method'}</h1>
+        <p>{flow.choiceKind === 'variant' ? 'Pick one variation, or just make the base recipe.' : 'Pick the equipment you’re using. You only need to follow one path.'}</p>
         <div className="cook-method-choice">
           {flow.choices.map((option) => (
             <Pressable key={option} variant="surface" onClick={() => chooseMethod(option)}>{option}</Pressable>
@@ -359,5 +363,5 @@ export default function CookRecipe() {
     )
   }
   const key = guideIdentity(getRecipeId(recipe), flow.steps, flow.guidedServings)
-  return <GuideSession key={key} recipe={recipe} flow={flow} servings={flow.guidedServings} storageKey={key} onChooseMethod={() => chooseMethod(null)} />
+  return <GuideSession key={key} recipe={recipe} flow={flow} servings={flow.guidedServings} storageKey={key} onChooseMethod={plannedVariant && flow.choiceKind === 'variant' ? null : () => chooseMethod(null)} />
 }

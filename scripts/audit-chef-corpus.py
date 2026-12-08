@@ -9,6 +9,11 @@ AP.add_argument('result',type=Path)
 AP.add_argument('--url',default='http://127.0.0.1:4192')
 AP.add_argument('--workers',type=int,default=5)
 AP.add_argument('--baseline',action='store_true')
+AP.add_argument('--clipboard',action='store_true',help='Use the captured browser clipboard rather than the clean card')
+AP.add_argument('--require-auto',action='store_true',help='Stop rather than filling missing title or servings')
+AP.add_argument('--servings',type=int,help='Set the planned servings explicitly')
+AP.add_argument('--route',help='Choose the given method or variation instead of the first')
+AP.add_argument('--shopping',action='store_true',help='Plan the recipe and capture its Shopping rows before starting Cook')
 args=AP.parse_args()
 rows=json.loads(args.source.read_text())
 frac={'½':'1/2','¼':'1/4','¾':'3/4','⅓':'1/3','⅔':'2/3','⅛':'1/8','⅜':'3/8','⅝':'5/8','⅞':'7/8'}
@@ -35,7 +40,7 @@ async def execute(browser,row,ordinal,clip):
  width=[390,1280][ordinal%2]
  context=await browser.new_context(viewport={'width':width,'height':880},has_touch=width==390,is_mobile=width==390,permissions=['clipboard-read','clipboard-write'])
  page=await context.new_page()
- page.set_default_timeout(4200)
+ page.set_default_timeout(9000)
  result={k:row[k] for k in ['id','url','title','adapter','servings']}
  result.update(width=width,manual_yield=False,split=ordinal%5==4)
  try:
@@ -45,6 +50,9 @@ async def execute(browser,row,ordinal,clip):
   ing=row['header']+'\n\nIngredients\n'+row['ingredient_text']
   method='Instructions\n'+row['method_text']
   parts=[method,'\n\n'+ing] if result['split'] else [ing+'\n\n'+method]
+  if args.clipboard:
+   parts=[row['clipboard']]
+   result['split']=False
   for part in parts:
    async with clip:
     await page.evaluate('text => navigator.clipboard.writeText(text)',part)
@@ -55,12 +63,14 @@ async def execute(browser,row,ordinal,clip):
   namefield=page.locator('input[name=name]')
   result['saved_title']=await namefield.input_value()
   if not result['saved_title']:
+   if args.require_auto: raise ValueError('automatic import: title missing')
    result['manual_title']=True
    await namefield.fill(row['title'])
   servingfield=page.locator('[name=servings]')
   detected=await servingfield.input_value()
   result['detected_yield']=detected
   if not detected:
+   if args.require_auto: raise ValueError('automatic import: servings missing')
    result['manual_yield']=True
    await servingfield.fill(str(row['servings'] or 4))
   ingredients=await page.locator('textarea[name=ingredients]').input_value()
@@ -80,11 +90,34 @@ async def execute(browser,row,ordinal,clip):
    await plus.click()
    await plus.click()
    result['scaled']=True
-  await cook.click()
+  if args.shopping:
+   variant=page.get_by_label('Recipe variation', exact=False)
+   if args.route and await variant.count():
+    await variant.select_option(label=args.route)
+   await page.get_by_role('button',name='Add to planner',exact=True).click()
+   dialog=page.get_by_role('dialog')
+   if args.servings:
+    await dialog.get_by_role('spinbutton',name='Servings').fill(str(args.servings))
+   await dialog.get_by_role('button',name='Add to planner',exact=True).click()
+   await expect(page.get_by_text(' planned for ',exact=False).last).to_be_visible()
+   await page.goto(args.url+'/shopping')
+   await expect(page.locator('.shopping-item-copy').first).to_be_visible()
+   result['shopping']=await page.locator('.shopping-item-copy').evaluate_all(
+    "(nodes) => nodes.map((n) => [n.querySelector('strong')?.textContent, n.parentElement.querySelector('.shopping-quantity')?.textContent || ''])")
+   await page.goto(args.url+'/planner')
+   await page.get_by_role('button',name='Actions for '+result['saved_title'],exact=True).click()
+   await page.get_by_role('link',name='Cook this meal').click()
+  else:
+   await cook.click()
+  await expect(page.locator('.cook-guide h1')).to_be_visible()
   links=await page.locator('.cook-method-choice button').all_inner_texts()
   result['choice_routes']=len(links)
+  result['choice_labels']=links
   if links:
-   await page.locator('.cook-method-choice button').first.click()
+   locator=page.locator('.cook-method-choice button')
+   await (locator.get_by_text(args.route,exact=True) if args.route else locator.first).click()
+  await expect(page.get_by_role('region',name='Current cooking step')).to_be_visible()
+  result['cook_yield']=await page.locator('.cook-guide .eyebrow').inner_text()
   warned=[]
   flags=0
   ungrounded=0
@@ -125,7 +158,7 @@ async def execute(browser,row,ordinal,clip):
   args.result.parent.joinpath(args.result.stem+'-traces').mkdir(exist_ok=True)
   args.result.parent.joinpath(args.result.stem+'-traces',row['id']+'.json').write_text(json.dumps(dict(traces=traces,ingredients=ingredients,method=saved_method,notes=notes),ensure_ascii=False))
  except Exception as exc:
-  result.update(complete=False,error=str(exc).split('\n')[0][:200],location=page.url)
+  result.update(complete=False,error=str(exc)[:500],location=page.url)
  finally:
   await context.close()
  return result

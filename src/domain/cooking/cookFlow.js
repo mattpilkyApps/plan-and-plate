@@ -1,7 +1,9 @@
 import { contentHash } from '../recipe/source.js'
 import { parseIngredientLine, parseIngredients } from '../../utils/ingredientParser.js'
-import { cookingServings, guideSteps, inlineStage, stepTimers } from './recipeGuide.js'
+import { cookingServings, guideSteps, inlineStage, stepTimers, variationName } from './recipeGuide.js'
 import { withStepAmounts } from './stepAmounts.js'
+import { APPLIANCES, applianceBlock, splitApplianceStep } from './applianceRoutes.js'
+import { recipeVariants, withRecipeVariant } from './recipeVariants.js'
 
 const boundaryStart = "(?<![\\p{L}\\p{M}\\p{N}'’-])"
 const boundaryEnd = "(?![\\p{L}\\p{M}\\p{N}'’-])"
@@ -171,7 +173,8 @@ function generalFlow(recipe, source, servings, ingredients, scale) {
       ...step,
       prep,
       recipeAmounts: [...related].filter(([key]) => !stageRaw?.has(key)).map(([, entry]) => ingredientLabel(entry, scale)),
-      checkScale: scale !== 1 && [...raw.text.matchAll(sourceMeasure)].length > step.measures.length,
+      checkScale: scale !== 1 && ([...raw.text.matchAll(sourceMeasure)].length > step.measures.length ||
+        /\b(?:divide|split|portion)\b[^.!?]{0,35}\b\d+\s+(?:plates|bowls|pieces|portions)\b/i.test(raw.text)),
     }
   })
 }
@@ -233,18 +236,35 @@ export function cookFlow(recipe, servings, choice = null) {
   if (!source.length) return { steps: [], ingredients: [], needsReview: false }
   const base = cookingServings(recipe.servings)
   const requested = cookingServings(servings, base)
-  const choices = methodChoices(source)
+  const variants = recipeVariants(recipe, source)
+  const methods = methodChoices(source)
+  const variations = [...new Set(source.map(({ stage }) => variationName(stage)).filter(Boolean))]
+  const appliance = !variations.length && !methods.length && applianceBlock(source)
+  const choices = variants?.labels || (variations.length ? ['Base recipe', ...variations] : appliance ? APPLIANCES : methods)
+  const choiceKind = variations.length ? 'variant' : appliance ? 'appliance' : 'method'
   let storage = []
-  const afterCooking = ({ stage }) => /^to (?:store|dispose of (?:used )?(?:cooking )?oil)$/i.test(stage)
+  const afterCooking = ({ stage }) => /^to (?:store|dispose of (?:used )?(?:cooking )?oil)$|^storage information$/i.test(stage)
   const storageAt = source.findIndex(afterCooking)
   if (storageAt > 0 && source.slice(storageAt).every(afterCooking)) {
     storage = source.slice(storageAt).map(({ text }) => text)
     source = source.slice(0, storageAt)
   }
   const selected = choices.includes(choice) ? choice : null
-  const guidedServings = choices.length || hasFixedYield(source, base) ? base : requested
+  const guidedServings = methods.length || hasFixedYield(source, base) ? base : requested
   const scale = guidedServings / base
-  if (selected) source = source.filter(({ stage }) => !choices.includes(stage) || stage === selected)
+  if (selected) source = source.filter(({ stage }) => variations.length
+    ? !variationName(stage) || variationName(stage) === selected
+    : !methods.includes(stage) || stage === selected)
+  if (appliance && selected) source = source.flatMap((step) =>
+    step === appliance.step ? splitApplianceStep(appliance, selected) : [step])
+  const unlinkedVariant = variations.length > 0 && !variants
+  if (variants && selected) recipe = withRecipeVariant(recipe, selected, variants)
+  source = source.map((step) => {
+    const text = step.text
+    const checkRoute = /^(?:alternatively[, ]|if (?:you(?:'re| are) |using ))/i.test(text) ||
+      /\b(?:oven or (?:the )?air fryer|air fryer or (?:the )?oven|if air[- ]frying|if using (?:an? |the )?(?:air fryer|oven)|for (?:the )?air fryer)\b/i.test(text)
+    return checkRoute ? { ...step, checkRoute: true, timers: [] } : step
+  })
   const ingredients = recipe.parsedIngredients?.length ? recipe.parsedIngredients : parseIngredients(recipe.ingredients || '')
   const authored = recipe.id === 'preview-lentil-lasagne' &&
     contentHash(JSON.stringify([recipe.servings, recipe.ingredients, recipe.method])) === lasagneSignature
@@ -252,8 +272,8 @@ export function cookFlow(recipe, servings, choice = null) {
   return {
     steps,
     ingredients: ingredients.map((entry) => ingredientLabel(entry, scale)),
-    needsReview: steps.some(({ checkAmount, checkReference, checkScale }) => checkAmount || checkReference || checkScale),
-    choices, selected, storage, guidedServings, batchLimited: requested !== guidedServings,
+    needsReview: steps.some(({ checkAmount, checkReference, checkScale, checkRoute }) => checkAmount || checkReference || checkScale || checkRoute),
+    choices, selected, choiceKind, unlinkedVariant, storage, guidedServings, batchLimited: requested !== guidedServings,
     authored,
   }
 }

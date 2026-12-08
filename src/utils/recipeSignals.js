@@ -55,7 +55,7 @@ export function classifyRecipeBlock(line, ingredientWords = new Set()) {
   if (isMethodStepLabel(line.text)) return { type: 'STEP_LABEL', text, cooking: 0 }
   if (!numbered.numbered && (/^(?:tip|cook['’]?s tip|note|storage information)\s*:\s*\S/i.test(text) ||
       /^[^.!?]{3,60}\bcan (?:also )?be (?:made ahead and |prepared ahead and )?stored\b/i.test(text))) return { type: 'RECIPE_INLINE_NOTE', text, cooking: 0 }
-  if (/^(?:recipe|cook['’]?s) tips?$/.test(heading)) return { type: 'RECIPE_NOTE_HEADING', text, cooking: 0 }
+  if (/^(?:(?:recipe|cook['’]?s) tips?|tips from our bakers)$/.test(heading)) return { type: 'RECIPE_NOTE_HEADING', text, cooking: 0 }
   if (/^(?:notes|tips|tips (?:from|by) .+|cook['’]?s notes|equipment|storage|make ahead|freezing|substitutions|variations|video)$/.test(heading)) return { type: 'AUXILIARY_HEADING', text, cooking: 0 }
   if (/^(?:perfect your technique|recipe inspiration|from our blog)$/.test(heading)) return { type: 'PROMOTION', text, cooking: 0 }
 

@@ -100,6 +100,14 @@ export function extractRecipeMethod(lines, ingredients) {
       break
     }
     if (block.type === 'METHOD_HEADING') continue
+    if (/^(?:base recipe|[\p{L}][\p{L} ’'&-]{0,60} variation) instructions:?$/iu.test(block.text)) {
+      pending.forEach(append)
+      pending = []
+      steps.push(block.text)
+      startNewStep = true
+      inNoiseGap = false
+      continue
+    }
     if (waitingForNumberedStep) {
       if (block.type === 'STEP_LABEL' || block.numbered) waitingForNumberedStep = false
       else {

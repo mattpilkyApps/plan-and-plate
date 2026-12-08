@@ -6,7 +6,7 @@ import { getHeading, startsWithQuantity, isNoiseLine, isMethodHeading, isStopHea
 export function isIngredientContinuation(text, servingSection = false) {
   if (/^\(optional\)$/i.test(text)) return true
   if (/^optional (?:garnishes?|toppings?)\s*:?$/i.test(text)) return false
-  if (/^\(\s*(?:or|preferably|see\s+(?:tip|note))\b/i.test(text)) return true
+  if (/^\(\s*(?:or|about|preferably|see\s+(?:tip|note))\b/i.test(text)) return true
   if (/^optional\s*:\s*(?:\d|[¼½¾⅓⅔⅛⅜⅝⅞]|a\s+(?:(?:small|large)\s+)?(?:handful|pinch)\b)/i.test(text)) return false
   return (
     /^(?:or\b|to serve\b|for serving\b|to taste\b|optional\b|plus\b|such as\b|and\b.*\bto serve\b)/i.test(text) ||
@@ -22,6 +22,8 @@ const componentLabel = /^(?:[\p{L}’'-]+\s+){0,4}(?:tangzhong|roux|ragu(?: bolo
 const colonComponent = /^(?:[\p{L}’'-]+\s+){0,5}(?:rice|saffron|biryani|garnish|beef|coating|dusting|frying|layering|risotto|finishes|serving|pork)$/iu
 export function isIngredientSubsection(line, nextLine) {
   const text = getHeading(line.text).replace(/[*†]+$/, '').replace(/\s*\([^)]*\)$/, '').trim()
+  if (!line.bullet && /^.+ variation$/i.test(text) && nextLine &&
+      /^(?:base recipe\b|[\d¼½¾⅓⅔⅛⅜⅝⅞])/i.test(nextLine.text)) return true
   if (!line.headingLevel && /^(?:for greasing|for dusting|for drizzling|for brushing)\b/i.test(text)) return false
   const nextStartsIngredient = nextLine && !isNoiseLine(nextLine.text) &&
     !isMethodHeading(nextLine.text) && !isStopHeading(nextLine.text) &&
@@ -123,9 +125,13 @@ export function extractRecipeIngredients(lines) {
       servingSection = /^(?:to serve|for serving)$/i.test(getHeading(line.text))
       continue
     }
-    const { type } = classifyRecipeBlock(line)
+    // A per-ingredient cost is not an aisle product or a cooking quantity.
+    const foodLine = /^(?:\d|[¼½¾⅓⅔⅛⅜⅝⅞]|(?:a )?(?:pinch|handful|few)\b)/i.test(line.text)
+      ? { ...line, text: line.text.replace(/,\s*[$£€]\d+[.,]\d{2}(?=\s*\))/g, '').replace(/\s*\([$£€]\d+[.,]\d{2}\)\s*$/, '') }
+      : line
+    const { type } = classifyRecipeBlock(foodLine)
     if (type === 'FOOTER') break
-    if (['ADVERTISEMENT', 'PRODUCT', 'NAVIGATION', 'PROMOTION'].includes(type) && !startsWithQuantity(line.text)) continue
+    if (['ADVERTISEMENT', 'PRODUCT', 'NAVIGATION', 'PROMOTION'].includes(type) && !startsWithQuantity(foodLine.text)) continue
     appendIngredient(ingredients, line, servingSection)
   }
   return { ingredients, sections, notes }
