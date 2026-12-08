@@ -4,7 +4,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom'
 import Pressable from '../components/ui/Pressable'
 import { recipes as samples } from '../data/sampleData'
 import { SAFETY_POLICY } from '../domain/cooking/compiler.js'
-import { cookingServings, extendTimer, guideIdentity, guideSteps, restoreGuide, secondsLeft, timerTarget } from '../domain/cooking/recipeGuide.js'
+import { cookingServings, customDuration, extendTimer, guideIdentity, guideSteps, restoreGuide, secondsLeft, timerTarget } from '../domain/cooking/recipeGuide.js'
 import { formatIngredientForSingleUnit, parseIngredients } from '../utils/ingredientParser'
 import { getRemovedRecipeIds, getSavedRecipes } from '../utils/localStorage'
 import { findRecipeByKey, getRecipeId, getRecipeKey, getVisibleRecipes } from '../utils/recipeKeys'
@@ -16,6 +16,14 @@ function clockString(seconds) {
   return minutes >= 60
     ? `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}:${left}`
     : `${minutes}:${left}`
+}
+
+// Break long saved paragraphs into readable blocks without changing wording
+// or turning punctuation inside temperatures, decimals or abbreviations
+// into steps. A timer still belongs to the entire source step.
+function instructionBlocks(text) {
+  if (text.length < 230) return [text]
+  return text.split(/(?<=[.!?])\s+(?=(?:Add|Bake|Bring|Check|Combine|Cook|Cover|Fry|Heat|Leave|Mix|Meanwhile|Next|Place|Pour|Remove|Rest|Return|Reduce|Roast|Season|Serve|Simmer|Stir|Then|Transfer|Turn|Uncover|Whisk)\b)/)
 }
 
 function initialGuide(key, steps) {
@@ -50,6 +58,25 @@ function CookingIngredients({ recipe, servings }) {
   )
 }
 
+function TimerControls({ id, target, now, title, onUpdate }) {
+  const remaining = secondsLeft(target, now)
+  return (
+    <div className={`cook-timer-card${remaining === 0 ? ' is-due' : ''}`}>
+      <div>
+        <p className="cook-timer-label">{title}</p>
+        <p className="cook-time" aria-label={`Time remaining for ${title}`}>
+          {remaining === 0 ? 'Time to check' : clockString(remaining)}
+        </p>
+        {remaining === 0 && <span role="status" className="cook-timer-due">{title} timer finished. Check the food.</span>}
+      </div>
+      <div className="cook-timer-actions">
+        <button type="button" aria-label={`Add 1 minute to ${title}`} onClick={() => onUpdate(id, extendTimer, Date.now())}>+1 min</button>
+        <button type="button" aria-label={`Clear ${title} timer`} onClick={() => onUpdate(id, () => null, Date.now())}>Clear</button>
+      </div>
+    </div>
+  )
+}
+
 function GuideSession({ recipe, steps, servings, storageKey }) {
   const [session, setSession] = useState(() => initialGuide(storageKey, steps))
   const [now, setNow] = useState(() => Date.now())
@@ -57,12 +84,13 @@ function GuideSession({ recipe, steps, servings, storageKey }) {
   const [wakeStatus, setWakeStatus] = useState('')
   const [awake, setAwake] = useState(false)
   const [resetPending, setResetPending] = useState(false)
+  const [minutes, setMinutes] = useState('')
+  const [seconds, setSeconds] = useState('')
+  const duration = customDuration(minutes, seconds)
   const heading = useRef(null)
   const wakeLock = useRef(null)
   const { step, complete, timers } = session
   const active = steps[step]
-  const target = timers[active.id]
-  const remaining = target ? secondsLeft(target, now) : null
   const ticking = Object.keys(timers).length > 0
 
   useEffect(() => {
@@ -99,11 +127,13 @@ function GuideSession({ recipe, steps, servings, storageKey }) {
       return { ...current, complete: next >= steps.length, step: Math.min(steps.length - 1, Math.max(0, next)) }
     })
     setResetPending(false)
-    heading.current?.focus()
+    setMinutes('')
+    setSeconds('')
+    heading.current?.focus({ preventScroll: true })
+    window.scrollTo({ top: 0, behavior: 'instant' })
   }
 
-  function updateTimer(id, update) {
-    const eventTime = Date.now()
+  function updateTimer(id, update, eventTime) {
     setNow(eventTime)
     setSession((current) => {
       const next = { ...current.timers }
@@ -139,10 +169,20 @@ function GuideSession({ recipe, steps, servings, storageKey }) {
   function restart() {
     setResetPending(false)
     setSession({ step: 0, complete: false, timers: {} })
-    heading.current?.focus()
+    heading.current?.focus({ preventScroll: true })
+    window.scrollTo({ top: 0, behavior: 'instant' })
   }
 
-  const otherTimers = steps.filter(({ id }) => timers[id] && (complete || active.id !== id))
+  const allTimers = steps.flatMap((item, index) => [
+    ...item.timers,
+    { id: item.customTimer, label: 'Custom timer' },
+  ].map((timer) => ({ ...timer, step: index + 1, shortLabel: timer.label })))
+  const currentTimers = allTimers.filter(({ id, step: timerStep }) => !complete && timers[id] && timerStep === step + 1)
+  const otherTimers = allTimers.filter(({ id, step: timerStep }) => timers[id] && (complete || timerStep !== step + 1))
+  const dueCount = otherTimers.filter(({ id }) => secondsLeft(timers[id], now) === 0).length
+  const nextOtherTimer = otherTimers.length
+    ? Math.min(...otherTimers.map(({ id }) => secondsLeft(timers[id], now)))
+    : null
   return (
     <article className="cook-guide">
       <Link className="cook-return" to={`/recipes/${getRecipeKey(recipe)}`}>
@@ -152,53 +192,77 @@ function GuideSession({ recipe, steps, servings, storageKey }) {
       <h1>{recipe.name}</h1>
       <CookingIngredients recipe={recipe} servings={servings} />
       <section className="cook-step" aria-label={complete ? 'Recipe complete' : 'Current cooking step'}>
-        <p className="cook-progress">{complete ? 'All steps reviewed' : `Step ${step + 1} of ${steps.length}`}</p>
-        <h2 ref={heading} tabIndex={-1}>{complete ? 'Ready to serve?' : active.text}</h2>
+        <div className="cook-progress-row">
+          <p className="cook-progress">{complete ? 'All steps reviewed' : active.stage || 'Method'}</p>
+          {!complete && <p className="cook-step-count">Step {step + 1} of {steps.length}</p>}
+        </div>
+        <progress className="cook-meter" aria-label="Recipe progress" value={complete ? steps.length : step + 1} max={steps.length} />
+        <h2 ref={heading} tabIndex={-1} className="cook-instruction">
+          {complete ? 'Ready to serve?' : instructionBlocks(active.text).map((block, index) =>
+            <span key={index}>{block}</span>,
+          )}
+        </h2>
         {complete && <p>Check that the food is ready before serving. A timer can’t tell you whether it’s cooked through.</p>}
-        {!complete && active.timer && (
-          <div className="cook-timer">
-            {!target ? (
-              <Pressable onClick={() => updateTimer(active.id, (_, time) => timerTarget(active.timer.seconds, time))}>
-                <Timer size={17} />
-                {active.timer.checkEarly ? 'Set a check timer' : 'Start timer'} · {clockString(active.timer.seconds)}
-              </Pressable>
-            ) : (
-              <>
-                <p className="cook-time" aria-label="Time remaining">{remaining === 0 ? 'Time to check' : clockString(remaining)}</p>
-                <div className="cook-timer-actions">
-                  <Pressable size="sm" onClick={() => updateTimer(active.id, extendTimer)}>+1 minute</Pressable>
-                  <Pressable size="sm" onClick={() => updateTimer(active.id, () => null)}>Clear timer</Pressable>
-                </div>
-                {remaining === 0 && <p role="status">Check this step before moving on.</p>}
-              </>
-            )}
-          </div>
-        )}
         {!complete && (
-          <div className="cook-controls">
-            <Pressable onClick={() => move(-1)} disabled={step === 0} aria-label="Previous step">
-              <ArrowLeft size={19} />
-            </Pressable>
-            <Pressable variant="primary" onClick={() => move(1)}>
-              {step === steps.length - 1 ? 'Finish steps' : 'Next step'}
-              {step === steps.length - 1 ? <Check size={19} /> : <ArrowRight size={19} />}
-            </Pressable>
+          <div className="cook-tools">
+            {active.timers.some(({ id }) => !timers[id]) && (
+              <div className="cook-presets" aria-label="Timers from this step">
+                {active.timers.filter(({ id }) => !timers[id]).map((timer) => (
+                  <Pressable key={timer.id} size="sm" onClick={() => updateTimer(timer.id, (_, time) => timerTarget(timer.seconds, time), Date.now())}>
+                    <Timer size={16} />
+                    {active.timers.length === 1
+                      ? `${timer.checkEarly ? 'Check in' : 'Start timer'} · ${clockString(timer.seconds)}`
+                      : `${timer.checkEarly ? 'Check in' : 'Start'} ${timer.label}`}
+                  </Pressable>
+                ))}
+              </div>
+            )}
+            {currentTimers.map(({ id, shortLabel }, index) => (
+              <TimerControls key={id} id={id} title={`Step ${step + 1} · ${shortLabel}${currentTimers.filter((entry) => entry.shortLabel === shortLabel).length > 1 ? ` (${index + 1})` : ''}`}
+                target={timers[id]} now={now} onUpdate={updateTimer} />
+            ))}
+            {!timers[active.customTimer] && (
+              <details className="cook-custom" key={active.id}>
+                <summary>Set my own timer</summary>
+                <form onSubmit={(event) => {
+                  event.preventDefault()
+                  if (duration) updateTimer(active.customTimer, (_, time) => timerTarget(duration, time), Date.now())
+                  setMinutes('')
+                  setSeconds('')
+                }}>
+                  <label>Minutes<input type="number" inputMode="numeric" min="0" max="1440" value={minutes} onChange={(event) => setMinutes(event.target.value)} /></label>
+                  <label>Seconds<input type="number" inputMode="numeric" min="0" max="59" value={seconds} onChange={(event) => setSeconds(event.target.value)} /></label>
+                  <Pressable size="sm" type="submit" disabled={!duration}>Start</Pressable>
+                </form>
+              </details>
+            )}
           </div>
         )}
       </section>
       {otherTimers.length > 0 && (
-        <aside className="cook-running">
-          <h2>Other timers</h2>
-          {otherTimers.map(({ id }) => {
-            const left = secondsLeft(timers[id], now)
-            return (
-              <div key={id}>
-                <span>Step {steps.findIndex((entry) => entry.id === id) + 1} · {left ? clockString(left) : 'Time to check'}</span>
-                <button type="button" onClick={() => updateTimer(id, () => null)}>Clear</button>
-              </div>
-            )
-          })}
-        </aside>
+        <details className={`cook-running${dueCount ? ' has-due' : ''}`}>
+          <summary>
+            {otherTimers.length} {otherTimers.length === 1 ? 'timer' : 'timers'} from other steps
+            {dueCount > 0
+              ? <span role="status"> · {dueCount} to check</span>
+              : <span> · next in {clockString(nextOtherTimer)}</span>}
+          </summary>
+          {otherTimers.map(({ id, step: timerStep, shortLabel }, index) => (
+            <TimerControls key={id} id={id} title={`Step ${timerStep} · ${shortLabel}${otherTimers.filter((entry) => entry.step === timerStep && entry.shortLabel === shortLabel).length > 1 ? ` (${index + 1})` : ''}`}
+              target={timers[id]} now={now} onUpdate={updateTimer} />
+          ))}
+        </details>
+      )}
+      {!complete && (
+        <nav className="cook-controls" aria-label="Step controls">
+          <Pressable onClick={() => move(-1)} disabled={step === 0} aria-label="Previous step">
+            <ArrowLeft size={19} />
+          </Pressable>
+          <Pressable variant="primary" onClick={() => move(1)}>
+            {step === steps.length - 1 ? 'Finish steps' : 'Next step'}
+            {step === steps.length - 1 ? <Check size={19} /> : <ArrowRight size={19} />}
+          </Pressable>
+        </nav>
       )}
       <div className="cook-footer">
         <button type="button" aria-pressed={awake} onClick={keepScreenOn}><Clock size={16} /> {awake ? 'Let screen sleep' : 'Keep screen awake'}</button>

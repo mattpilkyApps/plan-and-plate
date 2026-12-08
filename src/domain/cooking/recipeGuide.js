@@ -1,47 +1,133 @@
-import { extractTaskDuration } from './compiler.js'
 import { contentHash } from '../recipe/source.js'
 
 const MAX_TIMER = 24 * 60 * 60
-const timingWord = /\b(?:seconds?|secs?|minutes?|mins?|hours?|hrs?)\b/gi
+const timeWords = {
+  a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5,
+  six: 6, seven: 7, eight: 8, nine: 9, ten: 10, fifteen: 15, twenty: 20, thirty: 30,
+}
+const numberPart = '\\d+(?:\\.\\d+)?'
+const unitPart = 'hours?|hrs?|seconds?|secs?|minutes?|mins?'
+const timePattern = new RegExp(
+  `\\b(${numberPart}|half\\s+(?:an?\\s+)?|${Object.keys(timeWords).join('|')})\\s*(${unitPart})\\b`,
+  'gi',
+)
+const sameUnitRange = new RegExp(
+  `\\b(${numberPart})\\s*(?:[-–—]|to|or)\\s*(${numberPart})\\s*(${unitPart})\\b`,
+  'gi',
+)
+const conditionalTiming = /^\s*(?:\/\s*(?:for|per)\b|per\b|for\s+every\b|depending\s+on\b|each\s+(?:side|batch)\b)/i
+const secondsPerUnit = (unit) => /^h/i.test(unit) ? 3600 : /^s/i.test(unit) ? 1 : 60
+const secondsFor = (value, unit) => {
+  const text = value.toLowerCase().trim()
+  return (text.startsWith('half') ? 0.5 : (timeWords[text] ?? Number(text))) * secondsPerUnit(unit)
+}
+
+export function stepTimers(text) {
+  const ranges = [...text.matchAll(sameUnitRange)].map((match) => ({
+    start: match.index, end: match.index + match[0].length,
+    seconds: secondsFor(match[1], match[3]), upper: secondsFor(match[2], match[3]),
+    unit: match[3], checkEarly: true,
+  }))
+  const single = [...text.matchAll(timePattern)].filter((match) =>
+    !ranges.some(({ start, end }) => start <= match.index && match.index < end),
+  ).flatMap((match) => {
+    const before = text.slice(0, match.index)
+    if (/\d\s*\/\s*$|[¼½¾⅓⅔⅛⅜⅝⅞]\s*$|\bhalf\s+$/i.test(before)) return []
+    return [{
+      start: match.index, end: match.index + match[0].length,
+      seconds: secondsFor(match[1], match[2]), unit: match[2], checkEarly: false,
+    }]
+  })
+  const candidates = [...ranges, ...single].sort((a, b) => a.start - b.start)
+  const results = []
+  for (let i = 0; i < candidates.length; i += 1) {
+    const current = candidates[i]
+    const next = candidates[i + 1]
+    const bridge = next ? text.slice(current.end, next.start) : ''
+    if (next && /^\s*(?:[-–—]|to|or)\s*$/i.test(bridge)) {
+      if (next.seconds >= current.seconds && !current.checkEarly && !next.checkEarly) {
+        results.push({ ...current, end: next.end, upper: next.seconds, checkEarly: true })
+      }
+      i += 1
+    } else if (next && /^(?:\s+|\s+and\s+)$/i.test(bridge) &&
+        !current.checkEarly && !next.checkEarly &&
+        secondsPerUnit(current.unit) > secondsPerUnit(next.unit)) {
+      results.push({ ...current, end: next.end, seconds: current.seconds + next.seconds })
+      i += 1
+    } else {
+      results.push(current)
+    }
+  }
+  return results
+    .filter(({ start, end, seconds, upper }) => {
+      const tail = text.slice(end)
+      const prior = text.slice(Math.max(0, start - 65), start)
+      return seconds > 0 && seconds <= MAX_TIMER && (upper === undefined || upper >= seconds && upper <= MAX_TIMER) &&
+        !conditionalTiming.test(tail) &&
+        !/\b(?:for\s+each|per)\s+(?:kilogram|pound|kg|lb|side|batch)\b[^.!?;]*$/i.test(prior)
+    })
+    .map(({ start, end, seconds, checkEarly }) => ({
+      offset: start,
+      seconds: Math.round(seconds),
+      checkEarly,
+      label: text.slice(start, end),
+    }))
+}
 
 export function stepTimer(text) {
-  const timingWords = [...text.matchAll(timingWord)]
-  if (timingWords.length !== 1) return null
-  const timingStart = timingWords[0].index
-  // Require an explicit quantity beside the duration, not a loose word
-  // appearing somewhere elsewhere in this step.
-  const sharedUnitDuration = /\b(?:\d+(?:\.\d+)?(?:\s*(?:-|–|—|to|or)\s*\d+(?:\.\d+)?)?|a|an|one|two|three|four|five|six|seven|eight|nine|ten|fifteen|twenty|thirty|half)\s*$/i
-  const prefix = text.slice(0, timingStart)
-  const duration = sharedUnitDuration.exec(prefix)
-  if (!duration) return null
-  // Do not turn a decimal or vulgar fraction into a different stated timer.
-  const before = prefix.slice(0, duration.index)
-  if (/[¼½¾⅓⅔⅛⅜⅝⅞]\s*$|\d\s*\/\s*$|\bhalf\s+$/i.test(before)) return null
-  const fromSource = (duration[0] + timingWords[0][0]).replace(/(\d)\s*—\s*(?=\d)/g, '$1–')
-  const found = extractTaskDuration(fromSource)
-  if (found.status === 'estimate') return null
-  const seconds = Math.round(found.minSeconds ?? found.seconds)
-  return Number.isFinite(seconds) && seconds > 0 && seconds <= MAX_TIMER
-    ? { seconds, checkEarly: found.status === 'source-range' }
+  const timers = stepTimers(text)
+  return timers.length === 1
+    ? { seconds: timers[0].seconds, checkEarly: timers[0].checkEarly }
     : null
+}
+
+const explicitStage = /^(?:#{1,6}\s+)?((?:for|to make|to assemble|to finish)\s+the\s+[\p{L}\p{N} &’'/-]+|(?:prep|preparation|assembly|to serve|sauce|white sauce|béchamel|filling|gravy))\s*:?\s*$/iu
+const labelOnly = /^(?:step|stage)\s+\d+\s*[:.]?$/i
+const inlineLabel = /^\s*(?:\d+[.)]\s+|step\s+\d+\s*[:.]?\s+)/i
+
+function savedRows(method) {
+  if (Array.isArray(method)) return method.filter((line) => typeof line === 'string')
+  if (typeof method !== 'string') return []
+  const paragraphs = method.split(/\n\s*\n/)
+  if (paragraphs.length === 1 &&
+      !method.split('\n').some((line) => inlineLabel.test(line) || labelOnly.test(line.trim()))) return method.split('\n')
+  return paragraphs.flatMap((paragraph) => {
+    const lines = paragraph.split('\n')
+    const rows = []
+    for (const line of lines) {
+      const value = line.trim()
+      const last = rows.at(-1)
+      if (!value) continue
+      if (!last || explicitStage.test(value) || labelOnly.test(value) || inlineLabel.test(value) ||
+          explicitStage.test(last) || labelOnly.test(last)) rows.push(value)
+      else rows[rows.length - 1] += '\n' + value
+    }
+    return rows
+  })
 }
 
 export function guideSteps(recipe) {
   const method = recipe?.method || recipe?.instructions || ''
-  const rows = Array.isArray(method)
-    ? method
-    : typeof method === 'string'
-      ? method.split(/\n\s*\n/.test(method) ? /\n\s*\n/ : /\n+/)
-      : []
-  return rows
-    .filter((line) => typeof line === 'string')
-    .map((line) => line.replace(/^\s*(?:\d+[.)]\s+|step\s+\d+[:.]?\s+)/i, '').trim())
-    .filter(Boolean)
-    .map((text, index) => ({
-      id: `${index + 1}-${contentHash(text)}`,
-      text,
-      timer: stepTimer(text),
-    }))
+  const steps = []
+  let stage = ''
+  for (const row of savedRows(method)) {
+    const text = row.trim()
+    if (!text || labelOnly.test(text)) continue
+    const heading = explicitStage.exec(text)
+    if (heading) {
+      stage = heading[1].trim()
+      continue
+    }
+    const instruction = text.replace(inlineLabel, '').trim()
+    if (!instruction) continue
+    const id = `${steps.length + 1}-${contentHash(text)}`
+    steps.push({
+      id, text: instruction, stage,
+      timers: stepTimers(instruction).map((timer) => ({ ...timer, id: `${id}/${timer.offset}` })),
+      customTimer: `${id}/custom`,
+    })
+  }
+  return steps
 }
 
 export function cookingServings(value, fallback = 1) {
@@ -52,7 +138,7 @@ export function cookingServings(value, fallback = 1) {
 }
 
 export function guideIdentity(recipeId, steps, servings) {
-  return `plan-and-plate-guided-cook-v1:${encodeURIComponent(recipeId)}:${contentHash(JSON.stringify([servings, ...steps.map(({ id }) => id)]))}`
+  return `plan-and-plate-guided-cook-v2:${encodeURIComponent(recipeId)}:${contentHash(JSON.stringify([servings, ...steps.map(({ id, stage }) => [id, stage])]))}`
 }
 
 export function restoreGuide(raw, steps) {
@@ -64,9 +150,11 @@ export function restoreGuide(raw, steps) {
       ? Math.max(0, Math.min(steps.length - 1, saved.step))
       : 0
     const timers = {}
-    for (const { id, timer } of steps) {
-      const target = saved.timers?.[id]
-      if (timer && Number.isFinite(target) && target > 0) timers[id] = target
+    for (const step of steps) {
+      for (const id of [...step.timers.map((timer) => timer.id), step.customTimer]) {
+        const target = saved.timers?.[id]
+        if (Number.isFinite(target) && target > 0) timers[id] = target
+      }
     }
     return { step, complete: saved.complete === true && step === steps.length - 1, timers }
   } catch {
@@ -77,3 +165,11 @@ export function restoreGuide(raw, steps) {
 export const timerTarget = (seconds, now) => now + seconds * 1000
 export const secondsLeft = (target, now) => Math.max(0, Math.ceil((target - now) / 1000))
 export const extendTimer = (target, now) => Math.max(now, target) + 60_000
+
+export function customDuration(minutes, seconds) {
+  const min = Number(minutes)
+  const sec = Number(seconds)
+  const total = min * 60 + sec
+  return Number.isInteger(min) && Number.isInteger(sec) && min >= 0 &&
+    sec >= 0 && sec < 60 && total > 0 && total <= MAX_TIMER ? total : null
+}
