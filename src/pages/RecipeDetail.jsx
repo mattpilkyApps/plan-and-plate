@@ -172,6 +172,11 @@ export default function RecipeDetail() {
         {recipe.description && (
           <p className="detail-description">{recipe.description}</p>
         )}
+        {recipe.id?.startsWith('chef-demo-') && recipe.sourceUrl && (
+          <p className="helper mb-3">
+            Preview adaptation · <a className="underline" href={recipe.sourceUrl} target="_blank" rel="noreferrer">Original recipe</a>
+          </p>
+        )}
         {variants && (
           <label className="field mb-3">
             Recipe variation

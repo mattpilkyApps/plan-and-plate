@@ -1,6 +1,8 @@
+/* global __CHEF_DEMO_CATALOG__ */
+import { buildDemoRecipes } from './demoRecipeCatalog.js'
 import { complexPreviewRecipes } from './complexPreviewRecipes.js'
 
-export const recipes = [
+const defaultRecipes = [
   ...complexPreviewRecipes,
   {
     name: 'Spaghetti Bolognese',
@@ -198,3 +200,9 @@ export const recipes = [
       '1. Heat the oven to 200°C / 180°C fan. Put the chicken in a roasting tray, drizzle with a little oil and season.\n2. Roast following the chicken’s weight and packet instructions. Add the prepared potatoes, carrots and onion to a separate oiled tray.\n3. Check the chicken is cooked through, rest before carving and serve with the roasted vegetables.',
   },
 ]
+
+
+// Keep the old catalogue outside the dedicated preview. User-saved recipes
+// are loaded independently and are never removed by switching catalogues.
+export const isDemoCatalog = typeof __CHEF_DEMO_CATALOG__ !== 'undefined' && __CHEF_DEMO_CATALOG__
+export const recipes = isDemoCatalog ? buildDemoRecipes() : defaultRecipes

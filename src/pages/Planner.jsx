@@ -25,6 +25,7 @@ import BottomSheet from '../components/ui/BottomSheet'
 import Pressable from '../components/ui/Pressable'
 import StatusToast from '../components/ui/StatusToast'
 import { BASE_VARIANT, recipeVariants } from '../domain/cooking/recipeVariants.js'
+import { isDemoCatalog, recipes as samples } from '../data/sampleData.js'
 import usePlanner from '../hooks/usePlanner'
 import { createLocalId, getPlannedMealsForWeek } from '../utils/localStorage'
 import { shiftWeekKey } from '../utils/plannerWeeks'
@@ -252,16 +253,19 @@ export default function Planner() {
       'Roast Chicken',
       'Salmon Fillet & Veg',
     ]
-    const examples = days.map((day, index) => {
-      const recipe = recipes.find((recipe) => recipe.name === names[index])
+    const options = isDemoCatalog
+      ? recipes.filter((recipe) => samples.includes(recipe) && recipe.mealType === 'Dinner')
+      : []
+    const examples = (isDemoCatalog ? days.slice(0, options.length) : days).map((day, index) => {
+      const recipe = isDemoCatalog ? options[index] : recipes.find((recipe) => recipe.name === names[index])
       return {
         id: createLocalId('planned-meal'),
         dateKey: day.dateKey,
         day: day.weekday,
         mealSlot: 'dinner',
-        recipeName: names[index],
+        recipeName: recipe?.name || names[index],
         recipeId: recipe ? recipe.id || recipe.name : null,
-        plannedServings: 4,
+        plannedServings: isDemoCatalog ? recipe.servings : 4,
         image: recipe?.image || '',
       }
     })
