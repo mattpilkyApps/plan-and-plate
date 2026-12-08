@@ -59,6 +59,12 @@ export function classifyRecipeBlock(line, ingredientWords = new Set()) {
   if (/^(?:notes|tips|tips (?:from|by) .+|cook['’]?s notes|equipment|storage|make ahead|freezing|substitutions|variations|video)$/.test(heading)) return { type: 'AUXILIARY_HEADING', text, cooking: 0 }
   if (/^(?:perfect your technique|recipe inspiration|from our blog)$/.test(heading)) return { type: 'PROMOTION', text, cooking: 0 }
 
+  if (/^store\s+(?:any\s+)?leftovers?\b/i.test(text) && /\b(?:fridge|refrigerator|freezer|airtight)\b/i.test(text)) {
+    return { type: 'METHOD_STEP', text, numbered: numbered.numbered, cooking: 2 }
+  }
+  if (/^serve\s+(?:(?:warm|hot|cold|immediately)\s+)?with\s+(?:a\s+(?:last\s+)?(?:sprinkle|pinch|spoonful)\s+of|a\s+garnish\s+of)\s+\S/i.test(text)) {
+    return { type: 'METHOD_STEP', text, numbered: numbered.numbered, cooking: 2 }
+  }
   const evidence = {
     action: actions.test(text), specificAction: specificActions.test(text),
     equipment: equipment.test(text), state: cookingStates.test(text),

@@ -107,6 +107,7 @@ function getRecipeFormValues(recipe) {
     notes: recipe.notes || '',
     sourcePaste: recipe.sourcePaste || '',
     sourcePasteSpans: recipe.sourcePasteSpans || [],
+    chefIngredientGroups: recipe.chefIngredientGroups || null,
   }
 }
 
@@ -431,6 +432,7 @@ function AddRecipe() {
       ingredients: recipe.ingredients,
       parsedIngredients: parseIngredients(recipe.ingredients),
       method: recipe.method,
+      ...(recipe.chefIngredientGroups ? { chefIngredientGroups: recipe.chefIngredientGroups } : {}),
       notes: recipe.notes,
       ...(recipe.sourcePaste ? { sourcePaste: recipe.sourcePaste, sourcePasteSpans: recipe.sourcePasteSpans } : {}),
       badges: recipeToEdit?.badges || ['Saved Recipe'],

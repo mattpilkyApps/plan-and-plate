@@ -65,3 +65,6 @@
 .cook-recipe-amounts { margin-top: 6px; }
 .cook-recipe-amounts > p { font-size: .8rem; font-weight: 600; color: #435c48; margin-bottom: 4px; }
 .cook-recipe-amounts li { font-weight: 500; }
+.cook-method-choice { display: grid; gap: 10px; margin-top: 18px; }
+.cook-method-choice .button { white-space: normal; text-align: left; justify-content: start; min-height: 48px; }
+.cook-switch-method { min-height: 44px; text-decoration: underline; text-underline-offset: 3px; margin-bottom: 5px; }

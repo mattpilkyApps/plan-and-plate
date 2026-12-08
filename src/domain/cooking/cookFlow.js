@@ -1,6 +1,6 @@
 import { contentHash } from '../recipe/source.js'
-import { parseIngredients } from '../../utils/ingredientParser.js'
-import { cookingServings, guideSteps, stepTimers } from './recipeGuide.js'
+import { parseIngredientLine, parseIngredients } from '../../utils/ingredientParser.js'
+import { cookingServings, guideSteps, inlineStage, stepTimers } from './recipeGuide.js'
 import { withStepAmounts } from './stepAmounts.js'
 
 const boundaryStart = "(?<![\\p{L}\\p{M}\\p{N}'’-])"
@@ -14,6 +14,8 @@ const vulgar = { '¼': 1/4, '½': 1/2, '¾': 3/4, '⅓': 1/3, '⅔': 2/3, '⅛':
 const preciseSource = /^(?:(\d+)\s+)?([¼½¾⅓⅔⅛⅜⅝⅞]|\d+\/\d+)(?=\s|[a-z])/i
 const attachedVulgar = /^(\d+)([¼½¾⅓⅔⅛⅜⅝⅞])(?=\s|[a-z])/i
 const decimalSource = /^(\d+(?:\.\d+)?|\.\d+)(?=\s*[a-z])/i
+const dualSource = /^(?:\d[\d\s./]*|[¼½¾⅓⅔⅛⅜⅝⅞])\s*(?:cups?|tbsp|tsp|tablespoons?|teaspoons?|oz|ounces?|lbs?|pounds?)\s*\(\s*(\d+(?:\.\d+)?)\s*(kg|g|ml|l)\s*\)\s+(.+)$/i
+const sourceMeasure = /(?:\d|[¼½¾⅓⅔⅛⅜⅝⅞])\s*(?:tbsp|tsp|cups?|tablespoons?|teaspoons?|grams?|ounces?|pounds?|g|kg|ml|l|oz|lbs?)\b/giu
 const packedSource = /^(?:(\d+)\s*[x×]\s*)?(\d+(?:\.\d+)?)\s*(kg|g|ml|l)\s+(tins?|cans?|jars?|packs?|packets?)\b(.*)$/i
 const skipScaling = /\b(?:or|about|approximately|approx|around|to taste|extra|optional|level|heaped|rounded|juice of|zest of|divided|large|small|medium)\b|[~≈]|\d\s*(?:[-–—]|to\b)|\(.+\)/i
 const supportedEnding = /\b(oil|flour|sugar|butter|milk|stock|cream|cheese|squash|lentils|onions?|potatoes|aubergines|courgettes|carrots|mushrooms|tomatoes|peppers|apples|pears)$/u
@@ -33,6 +35,11 @@ export function kitchenNumber(quantity) {
 function ingredientLabel(ingredient, scale) {
   const raw = ingredient.rawText || ingredient.name
   if (scale === 1 || !ingredient.quantity) return raw
+  const dual = dualSource.exec(raw)
+  if (dual && ingredient.unit === dual[2].toLowerCase() &&
+      Number(ingredient.quantity) === Number(dual[1]) && !skipScaling.test(dual[3])) {
+    return `${kitchenNumber(Number(dual[1]) * scale)} ${ingredient.unit} ${dual[3]}`
+  }
   // Preserve packs as packs: 1½ tins isn't a new "600 g tin". Use the
   // original label if the displayed source token can't be proven equivalent.
   const pack = packedSource.exec(raw)
@@ -107,20 +114,65 @@ function references(step, previous, index) {
   return { ...step, checkReference: true }
 }
 
+function stageKey(label) {
+  return label.toLowerCase().trim().replace(/^to (?:make|prepare|assemble|finish) the |^for (?:the )?/u, '')
+    .replace(/\s*\([^)]*\)\s*$/, '').replace(/^rag[uù] bolognese$/, 'ragu').trim()
+}
+
+function ingredientGroups(recipe) {
+  const data = recipe.chefIngredientGroups
+  if (!data?.sections?.length || typeof recipe.ingredients !== 'string' ||
+      data.revision !== contentHash(recipe.ingredients)) return new Map()
+  const rows = recipe.ingredients.split('\n')
+  return new Map(data.sections.map(({ name, startIndex }, i) => [
+    stageKey(name), rows.slice(startIndex, data.sections[i + 1]?.startIndex ?? rows.length)
+      .map(parseIngredientLine).filter(Boolean),
+  ]))
+}
+
+function methodChoices(source) {
+  const stated = source.some(({ text }) =>
+    /\b(?:two cooking methods|two ways to cook|choose (?:a|one) cooking method|choose one of (?:these|the) (?:two )?methods)\b/i.test(text))
+  if (!stated) return []
+  const labels = [...new Set(source.map(({ stage }) => stage).filter((stage) => /^to cook in\b/i.test(stage)))]
+  return labels.length === 2 ? labels : []
+}
+
+const cardinal = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve']
+function hasFixedYield(steps, base) {
+  return steps.some(({ text }) => [...text.matchAll(/\binto\s+(\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+(?:even|equal)\b[^.!?;]{0,30}\b(?:pieces|rolls|portions|balls|buns|rounds)\b/gi)]
+    .some(([, count]) => (Number(count) || cardinal.indexOf(count.toLowerCase())) === base))
+}
+
 function generalFlow(recipe, source, servings, ingredients, scale) {
   const index = ingredientIndex(ingredients)
-  const names = namePattern([...index.keys()], 'giu')
+  const groups = ingredientGroups(recipe)
   return withStepAmounts(recipe, source, servings).map((raw, idx) => {
-    const step = references(raw, source[idx - 1], index)
-    const related = new Set()
+    const stageItems = groups.get(stageKey(raw.stage)) || []
+    const stageIndex = ingredientIndex(stageItems)
+    const names = namePattern([...new Set([...index.keys(), ...stageIndex.keys()])], 'giu')
+    const step = references({ ...raw, instruction: raw.instruction.replace(inlineStage, '') }, source[idx - 1], index)
+    const related = new Map()
     for (const match of names ? step.instruction.matchAll(names) : []) {
-      const candidates = index.get(match[0].toLowerCase())
+      const prior = step.instruction.slice(0, match.index)
+      // An explicit exclusion isn't something to set out for this action.
+      if (/\b(?:except|but not|without|skip|omit|do not add)\s+(?:(?:any|the)\s+)?$/i.test(prior)) continue
+      const term = match[0].toLowerCase()
+      const candidates = stageIndex.get(term) || index.get(term)
       if (candidates?.length !== 1) continue
       const entry = candidates[0]
       if (step.measures.some((amount) => amount.toLowerCase().endsWith(entry.name.toLowerCase()))) continue
-      related.add(entry)
+      related.set(entry.rawText || entry.name, entry)
     }
-    return { ...step, recipeAmounts: [...related].map((entry) => ingredientLabel(entry, scale)) }
+    const stageList = /^to (?:make|prepare)\b/i.test(raw.text) || source[idx - 1]?.stage !== raw.stage
+    const prep = stageList ? stageItems.map((entry) => ingredientLabel(entry, scale)) : []
+    const stageRaw = stageList ? new Set(stageItems.map((entry) => entry.rawText || entry.name)) : null
+    return {
+      ...step,
+      prep,
+      recipeAmounts: [...related].filter(([key]) => !stageRaw?.has(key)).map(([, entry]) => ingredientLabel(entry, scale)),
+      checkScale: scale !== 1 && [...raw.text.matchAll(sourceMeasure)].length > step.measures.length,
+    }
   })
 }
 
@@ -176,19 +228,31 @@ function lasagneFlow(source, scale) {
   })
 }
 
-export function cookFlow(recipe, servings) {
-  const source = guideSteps(recipe)
+export function cookFlow(recipe, servings, choice = null) {
+  let source = guideSteps(recipe)
   if (!source.length) return { steps: [], ingredients: [], needsReview: false }
   const base = cookingServings(recipe.servings)
-  const scale = cookingServings(servings, base) / base
+  const requested = cookingServings(servings, base)
+  const choices = methodChoices(source)
+  let storage = []
+  const storageAt = source.findIndex(({ stage }) => stage.toLowerCase() === 'to store')
+  if (storageAt > 0 && source.slice(storageAt).every(({ stage }) => stage.toLowerCase() === 'to store')) {
+    storage = source.slice(storageAt).map(({ text }) => text)
+    source = source.slice(0, storageAt)
+  }
+  const selected = choices.includes(choice) ? choice : null
+  const guidedServings = choices.length || hasFixedYield(source, base) ? base : requested
+  const scale = guidedServings / base
+  if (selected) source = source.filter(({ stage }) => !choices.includes(stage) || stage === selected)
   const ingredients = recipe.parsedIngredients?.length ? recipe.parsedIngredients : parseIngredients(recipe.ingredients || '')
   const authored = recipe.id === 'preview-lentil-lasagne' &&
     contentHash(JSON.stringify([recipe.servings, recipe.ingredients, recipe.method])) === lasagneSignature
-  const steps = authored ? lasagneFlow(source, scale) : generalFlow(recipe, source, servings, ingredients, scale)
+  const steps = authored ? lasagneFlow(source, scale) : generalFlow(recipe, source, guidedServings, ingredients, scale)
   return {
     steps,
     ingredients: ingredients.map((entry) => ingredientLabel(entry, scale)),
-    needsReview: steps.some(({ checkAmount, checkReference }) => checkAmount || checkReference),
+    needsReview: steps.some(({ checkAmount, checkReference, checkScale }) => checkAmount || checkReference || checkScale),
+    choices, selected, storage, guidedServings, batchLimited: requested !== guidedServings,
     authored,
   }
 }

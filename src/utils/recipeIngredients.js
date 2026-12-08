@@ -18,14 +18,15 @@ export function isIngredientContinuation(text, servingSection = false) {
 }
 
 export function isIngredientSubsection(line, nextLine) {
-  const text = getHeading(line.text)
+  const text = getHeading(line.text).replace(/[*†]+$/, '').replace(/\s*\([^)]*\)$/, '').trim()
   if (!line.headingLevel && /^(?:for greasing|for dusting|for drizzling|for brushing)\b/i.test(text)) return false
   const nextStartsIngredient = nextLine && !isNoiseLine(nextLine.text) &&
     !isMethodHeading(nextLine.text) && !isStopHeading(nextLine.text) &&
     !isIngredientContinuation(nextLine.text)
   return (
     /^for\s+(?:the\s+)?/i.test(text) ||
-    (line.text.endsWith(':') && /^(?:brownies|cake|frosting|icing|batter|topping|filling|dressing|sauce|pastry|dough|crust)$/i.test(text) && nextStartsIngredient) ||
+    (!line.bullet && /^(?:tangzhong|roux|ragu(?: bolognese)?|ragù|ragout|cheese sauce|white sauce|béchamel|lasagna|lasagne|brownies|cake|frosting|icing|batter|topping|filling|dressing|sauce|pastry|dough|crust|assembly)$/i.test(text) &&
+      nextStartsIngredient && (line.text.endsWith(':') || startsWithQuantity(nextLine.text))) ||
     (line.headingLevel > 0 && !startsWithQuantity(text) && !isIngredientContinuation(text)) ||
     (/^(?:to serve|for serving|optional(?: toppings?| garnishes?)?)$/i.test(text) &&
       (line.headingLevel > 0 || line.text.endsWith(':') || nextStartsIngredient))
@@ -81,6 +82,10 @@ export function extractRecipeIngredients(lines) {
     if (ingredients.length && /^you will need:?$/i.test(line.text) &&
         /^(?:an?\s+)?(?:pasta machine|food processor|blender|cake tin|rolling pin|piping bag|kitchen thermometer)\b/i.test(lines[index + 1]?.text || '')) break
     if (isIngredientsHeading(line.text) || isNoiseLine(line.text)) continue
+    if (/^\s*(?:[*†]+\s*)?see\s+(?:[“"]?tips?\b|test kitchen note\b)/i.test(line.text)) {
+      notes.push(line.text)
+      continue
+    }
     if (/^\(optional\)$/i.test(line.text)) {
       if (ingredients.length > (sections.at(-1)?.startIndex ?? 0)) {
         ingredients[ingredients.length - 1] += ' ' + line.text
@@ -103,7 +108,7 @@ export function extractRecipeIngredients(lines) {
       continue
     }
     if (isIngredientSubsection(line, lines[index + 1])) {
-      sections.push({ name: line.text.replace(/:$/, ''), startIndex: ingredients.length })
+      sections.push({ name: line.text.replace(/[:*†]+$/, '').trim(), startIndex: ingredients.length })
       servingSection = /^(?:to serve|for serving)$/i.test(getHeading(line.text))
       continue
     }

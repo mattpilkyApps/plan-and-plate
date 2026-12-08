@@ -47,13 +47,19 @@ function CookingIngredients({ ingredients, servings }) {
 
 function StepPreparation({ active }) {
   if (!active.measures.length && !active.cue && !active.recipeAmounts?.length &&
-      !active.checkAmount && !active.checkReference) return null
+      !active.checkAmount && !active.checkReference && !active.checkScale && !active.prep?.length) return null
   return (
     <div className="cook-step-measures">
       <h3>For this step</h3>
       {active.cue && <p className="cook-prep-cue">{active.cue}</p>}
       {active.measures.length > 0 && (
         <ul>{active.measures.map((measure, index) => <li key={index}>{measure}</li>)}</ul>
+      )}
+      {active.prep?.length > 0 && (
+        <div className="cook-recipe-amounts">
+          <p>Stage ingredients · recipe totals</p>
+          <ul>{active.prep.map((amount, index) => <li key={index}>{amount}</li>)}</ul>
+        </div>
       )}
       {active.recipeAmounts?.length > 0 && (
         <div className="cook-recipe-amounts">
@@ -62,6 +68,7 @@ function StepPreparation({ active }) {
         </div>
       )}
       {active.checkAmount && <p className="cook-check-amount">Check the amount in the recipe. Not every portion could be measured.</p>}
+      {active.checkScale && <p className="cook-check-amount">Some quantities in the original method haven’t been rescaled. Check them before using this step.</p>}
       {active.checkReference && <p className="cook-check-amount">Check what “the slices” refers to before continuing.</p>}
     </div>
   )
@@ -86,7 +93,7 @@ function TimerControls({ id, target, now, title, onUpdate }) {
   )
 }
 
-function GuideSession({ recipe, flow, servings, storageKey }) {
+function GuideSession({ recipe, flow, servings, storageKey, onChooseMethod }) {
   const { steps, ingredients, needsReview } = flow
   const [session, setSession] = useState(() => initialGuide(storageKey, steps))
   const [now, setNow] = useState(() => Date.now())
@@ -200,6 +207,8 @@ function GuideSession({ recipe, flow, servings, storageKey }) {
       </Link>
       <p className="eyebrow">Chef Mode · {servings} {servings === 1 ? 'serving' : 'servings'}</p>
       <h1>{recipe.name}</h1>
+      {flow.selected && <button className="cook-switch-method" type="button" onClick={onChooseMethod}>Change cooking method</button>}
+      {flow.batchLimited && <p className="cook-review-note">The source gives batch instructions for {servings} servings. This guide uses the original amounts.</p>}
       <CookingIngredients ingredients={ingredients} servings={servings} />
       {step === 0 && !complete && needsReview && (
         <p className="cook-review-note">A few steps need a check. Chef Mode flags unclear ingredients or portions instead of filling them in.</p>
@@ -223,6 +232,12 @@ function GuideSession({ recipe, flow, servings, storageKey }) {
           </details>
         )}
         {complete && <p>Check that the food is ready before serving. A timer can’t tell you whether it’s cooked through.</p>}
+        {complete && flow.storage?.length > 0 && (
+          <details className="cook-original">
+            <summary>Storage notes from the recipe</summary>
+            {flow.storage.map((line, index) => <p key={index}>{line}</p>)}
+          </details>
+        )}
         {!complete && (
           <div className="cook-tools">
             {active.timers.some(({ id }) => !timers[id]) && (
@@ -306,11 +321,11 @@ function GuideSession({ recipe, flow, servings, storageKey }) {
 
 export default function CookRecipe() {
   const { recipeKey } = useParams()
-  const [search] = useSearchParams()
+  const [search, setSearch] = useSearchParams()
   const [recipes] = useState(() => getVisibleRecipes(getSavedRecipes(), samples, getRemovedRecipeIds()))
   const recipe = findRecipeByKey(recipes, recipeKey)
   const servings = cookingServings(search.get('servings'), recipe?.servings)
-  const flow = recipe ? cookFlow(recipe, servings) : null
+  const flow = recipe ? cookFlow(recipe, servings, search.get('method')) : null
   if (!flow?.steps.length) {
     return (
       <div className="empty-panel">
@@ -322,6 +337,27 @@ export default function CookRecipe() {
       </div>
     )
   }
-  const key = guideIdentity(getRecipeId(recipe), flow.steps, servings)
-  return <GuideSession key={key} recipe={recipe} flow={flow} servings={servings} storageKey={key} />
+  function chooseMethod(method) {
+    const params = new URLSearchParams(search)
+    if (method) params.set('method', method)
+    else params.delete('method')
+    setSearch(params, { replace: true })
+  }
+  if (flow.choices.length && !flow.selected) {
+    return (
+      <article className="cook-guide">
+        <Link className="cook-return" to={`/recipes/${getRecipeKey(recipe)}`}><ArrowLeft size={16} /> Back to recipe</Link>
+        <p className="eyebrow">Chef Mode · {recipe.name}</p>
+        <h1>Choose a cooking method</h1>
+        <p>The recipe gives you two options. Pick the pan you’re using. You only need to follow one path.</p>
+        <div className="cook-method-choice">
+          {flow.choices.map((option) => (
+            <Pressable key={option} variant="surface" onClick={() => chooseMethod(option)}>{option}</Pressable>
+          ))}
+        </div>
+      </article>
+    )
+  }
+  const key = guideIdentity(getRecipeId(recipe), flow.steps, flow.guidedServings)
+  return <GuideSession key={key} recipe={recipe} flow={flow} servings={flow.guidedServings} storageKey={key} onChooseMethod={() => chooseMethod(null)} />
 }

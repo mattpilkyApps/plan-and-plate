@@ -69,6 +69,8 @@ export function stepTimers(text) {
       const prior = text.slice(Math.max(0, start - 65), start)
       return seconds > 0 && seconds <= MAX_TIMER && (upper === undefined || upper >= seconds && upper <= MAX_TIMER) &&
         !conditionalTiming.test(tail) &&
+        (!/^\s*before\b/i.test(tail) ||
+          /\b(?:stand|rest|set aside|cool|chill|let|cook|simmer|leave|bake|roast|wait|rise|proof|ferment)\b[^.!?;]*$/i.test(prior)) &&
         !/\b(?:for\s+each|per)\s+(?:kilogram|pound|kg|lb|side|batch)\b[^.!?;]*$/i.test(prior)
     })
     .map(({ start, end, seconds, checkEarly }) => ({
@@ -86,7 +88,8 @@ export function stepTimer(text) {
     : null
 }
 
-const explicitStage = /^(?:#{1,6}\s+)?((?:for|to make|to assemble|to finish)\s+the\s+[\p{L}\p{N} &’'/-]+|(?:prep|preparation|assembly|to serve|sauce|white sauce|béchamel|filling|gravy|stir[- ]fry))\s*:?\s*$/iu
+const explicitStage = /^(?:#{1,6}\s+)?((?:(?:for|to make|to assemble|to finish|to prepare)\s+the\s+[\p{L}\p{N} &’'/-]+|to cook in\s+[\p{L}\p{N} &’'/-]+(?:\s+\([\p{L}\p{N} ]+\))?|before you start|prep|preparation|assembly|assemble|to serve|to store|sauce|white sauce|cheese sauce|béchamel|ragu|ragù|filling|gravy|stir[- ]fry))\s*:?\s*$/iu
+export const inlineStage = /^((?:to make|to assemble|to finish|to prepare) the [\p{L}\p{N} &’'/-]{1,55}):\s+(?=\S)/iu
 const labelOnly = /^(?:step|stage)\s+\d+\s*[:.]?$/i
 const inlineLabel = /^\s*(?:\d+[.)]\s+|step\s+\d+\s*[:.]?\s+)/i
 
@@ -125,6 +128,8 @@ export function guideSteps(recipe) {
     }
     const instruction = text.replace(inlineLabel, '').trim()
     if (!instruction) continue
+    const phase = inlineStage.exec(instruction)
+    if (phase) stage = phase[1]
     const id = `${steps.length + 1}-${contentHash(text)}`
     steps.push({
       id, text: instruction, stage,

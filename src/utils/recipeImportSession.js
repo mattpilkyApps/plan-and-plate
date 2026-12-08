@@ -1,3 +1,4 @@
+import { contentHash } from '../domain/recipe/source.js'
 import { parsePastedRecipe } from './recipeImport.js'
 
 const fields = ['name', 'servings', 'prepTime', 'cookTime', 'totalTime', 'ingredients', 'method']
@@ -46,6 +47,7 @@ export function assembleRecipeFragments(parts, { includeDiagnostics = false, par
       fragments: parts.length, sources, conflicts,
       reviewNeeded: !result.ingredients || !result.method || method.reviewNeeded || conflicts.length > 0,
       method,
+      ingredientSections: compatible.find((candidate) => candidate.index === sources.ingredients)?.diagnostics.ingredientSections || [],
       fields: Object.fromEntries(fields.map((field) => [field, result[field] ?
         compatible.find((candidate) => candidate.index === sources[field])?.diagnostics.fields[field === 'name' ? 'title' : field] || 'detected' : 'missing'])),
     }
@@ -58,5 +60,9 @@ export function fillRecipeFromImport(current, parsed, input) {
   for (const field of fields) if (parsed[field]) result[field] = parsed[field]
   const notes = [current.notes, parsed.notes].filter(Boolean).flatMap((note) => note.split('\n\n'))
   result.notes = [...new Set(notes)].join('\n\n')
+  const sections = parsed.diagnostics?.ingredientSections
+  if (parsed.ingredients) {
+    result.chefIngredientGroups = sections?.length ? { revision: contentHash(parsed.ingredients), sections } : null
+  }
   return { ...result, sourcePaste: input.text, sourcePasteSpans: input.spans }
 }
