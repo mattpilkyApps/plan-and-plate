@@ -410,6 +410,10 @@ function parsePackageMultiplierLine(rawText, line) {
 }
 
 function parseCountedPackageLine(rawText, line) {
+  const countWithPack = line.match(/^(\d+)\s+\d+(?:\.\d+)?\s*[- ]\s*(?:ounces?|oz)\s+(cans?|tins?|packs?|packets?)\s+(?:of\s+)?(.+)$/i)
+  if (countWithPack) return {
+    rawText, quantity: countWithPack[1], unit: canonicalUnit(countWithPack[2]), name: cleanIngredientName(countWithPack[3]),
+  }
   const match = line.match(/^(\d+)\s*\((\d+(?:\.\d+)?)\s*(kg|g|ml|l)\)\s*(?:cans?|tins?|packs?|packets?)\s+(?:of\s+)?(.+)$/i)
   if (!match) return null
   return {
@@ -477,6 +481,8 @@ function getPreferredMetricParts(parsedLine) {
     if (metric && convertibleMeasure) {
       return { amount: metric[1], unit: metric[2].toLowerCase(), name: parenthetical[2] }
     }
+    const suffix = parsedLine.restOfLine.match(/^(.+?)\s+\([\d. /]+\s*(?:fluid ounces?|fl\s*oz|ounces?|oz|pounds?|lbs?)\s*[;=]\s*(\d+(?:\.\d+)?)\s*(kg|g|ml|l)\s*\)(.*)$/i)
+    if (suffix && convertibleMeasure) return { amount: suffix[2], unit: suffix[3].toLowerCase(), name: suffix[1] + suffix[4] }
     const slash = parsedLine.restOfLine.match(/^\/\s*(\d+(?:\.\d+)?)\s*(kg|g|ml|l)\s+(.+)$/i)
     if (slash && convertibleMeasure) return { amount: slash[1], unit: slash[2].toLowerCase(), name: slash[3] }
     return null
@@ -509,6 +515,7 @@ function withoutParentheticals(text) {
 
 export function cleanIngredientName(name) {
   const primaryName = withoutParentheticals(name)
+    .replace(/^a few\s+/i, '')
     .replace(/^([\p{L}-]+)\s+or\s+[\p{L}-]+\s+oil\b/iu, '$1 oil')
     .replace(/\s+or\s+.+$/i, '')
     .replace(/\s*,?\s+(?:plus|for serving|to serve|to taste|extra(?=\s+(?:for|to)\b|$))\b.*$/i, '')
@@ -608,17 +615,25 @@ export function parseIngredientLine(line) {
     name: cleanIngredientName(parseableText),
   }
 
-  const implicitMeasure = ingredientText.match(
+  const implicitMeasure = parseableText.match(
     /^(?:a\s+)?(?:(?:small|large)\s+)?(pinch|handful)\s+(?:of\s+)?(.+)$/i,
   )
   const parsedLine = splitAmountAndName(parseableText) || splitNameAndAmount(parseableText)
   const trailingWeight = parseableText.match(/^(.+?)(?:,\s*|\s+)(?:\([^)]*\)\s*)?(?:of\s+(?:around|about)|weighing(?:\s+(?:around|about))?)\s+(\d+(?:\.\d+)?)\s*(kg|g)\b(?:\/.*)?$/i)
+  const sizeChoice = parseableText.match(/^\d+\/\d+\s+(?:super-)?(?:small|medium|large)\s+or\s+(?:half|one|\d+(?:\/\d+)?)\s+(?:a\s+)?(?:small|medium|large)\s+(.+)$/i)
+  const juiceFromFruit = parseableText.match(/^juice of\s+(\d+(?:\s*(?:to|-)\s*\d+)?|one)\s+((?:limes?|lemons?|oranges?)\b.*)$/i)
   const packageMultiplierIngredient = parsePackageMultiplierLine(
     originalRawText,
     parseableText,
   )
 
   let ingredient = packageMultiplierIngredient || parseCountedPackageLine(originalRawText, parseableText)
+  if (!ingredient && sizeChoice) {
+    ingredient = { rawText: originalRawText, quantity: '', unit: '', name: cleanIngredientName(sizeChoice[1]) }
+  }
+  if (!ingredient && juiceFromFruit) {
+    ingredient = { rawText: originalRawText, quantity: normalizeQuantity(juiceFromFruit[1]), unit: '', name: cleanIngredientName(juiceFromFruit[2]) }
+  }
   if (!ingredient && trailingWeight) {
     ingredient = {
       rawText: originalRawText,

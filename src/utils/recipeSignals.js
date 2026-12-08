@@ -38,7 +38,7 @@ export function isRecipeEndHeading(text) {
   return heading.length < 120 && (
     /^(?:nutrition(?:al information)?)(?:\s*[:(]|\s+per\b|$)/.test(heading) ||
     /^(?:reviews?|comments?)(?:\s*(?:\(\d+\)|\d+))?$/.test(heading) ||
-    /^(?:related recipes|recommended recipes|more recipes|recipes you may like|you (?:may|might) also like|about (?:the )?author|faqs?|frequently asked questions|newsletter|shop|shop ingredients|tags|featured products|additional info)$/.test(heading) ||
+    /^(?:related recipes|recommended recipes|more recipes|recipes you may like|you (?:may|might) also like|about (?:the )?author|faqs?|frequently asked questions|newsletter|shop|shop ingredients|tags|featured products|additional info|special equipment|make ahead and storage)$/.test(heading) ||
     /^did you make this(?: recipe)?\??$/.test(heading) ||
     /^(?:recipe (?:from|source)\b|more from around the web$|from around the web$)/.test(heading) ||
     /^(?:leave a (?:review|comment)|subscribe\b|sign up\b|join our newsletter\b|privacy policy\b|all rights reserved\b)/.test(heading)
@@ -53,7 +53,8 @@ export function classifyRecipeBlock(line, ingredientWords = new Set()) {
   const primaryHeading = primaryRecipeHeading(text)
   if (primaryHeading) return { type: primaryHeading, text, cooking: 0 }
   if (isMethodStepLabel(line.text)) return { type: 'STEP_LABEL', text, cooking: 0 }
-  if (!numbered.numbered && /^(?:tip|cook['’]?s tip)\s*:\s*\S/i.test(text)) return { type: 'RECIPE_INLINE_NOTE', text, cooking: 0 }
+  if (!numbered.numbered && (/^(?:tip|cook['’]?s tip|note)\s*:\s*\S/i.test(text) ||
+      /^[^.!?]{3,60}\bcan (?:also )?be (?:made ahead and |prepared ahead and )?stored\b/i.test(text))) return { type: 'RECIPE_INLINE_NOTE', text, cooking: 0 }
   if (/^(?:recipe|cook['’]?s) tips?$/.test(heading)) return { type: 'RECIPE_NOTE_HEADING', text, cooking: 0 }
   if (/^(?:notes|tips|tips (?:from|by) .+|cook['’]?s notes|equipment|storage|make ahead|freezing|substitutions|variations|video)$/.test(heading)) return { type: 'AUXILIARY_HEADING', text, cooking: 0 }
   if (/^(?:perfect your technique|recipe inspiration|from our blog)$/.test(heading)) return { type: 'PROMOTION', text, cooking: 0 }
@@ -82,7 +83,8 @@ export function classifyRecipeBlock(line, ingredientWords = new Set()) {
   } else if (evidence.price && text.length < 180 &&
     (!evidence.action || (!evidence.duration && !evidence.temperature && !evidence.state && !evidence.ingredient))) {
     type = 'PRODUCT'
-  } else if (/^(?:share(?:\s+this recipe)?|facebook|pinterest|instagram|print(?: recipe)?|save(?: recipe)?|back to top|home|menu|sign in|log in|jump to recipe|(?:cook|bake) mode\b.*|off on|keep (?:the )?screen\b.*)$/i.test(text) ||
+  } else if (/^image\s*:/i.test(text) || /^[^/]{2,45}\s+\/\s+(?:photo|[A-Z]\.\s*[A-Z])/.test(text) ||
+    /^(?:share(?:\s+this recipe)?|facebook|pinterest|instagram|print(?: recipe)?|save(?: recipe)?|back to top|home|menu|sign in|log in|jump to recipe|(?:cook|bake) mode\b.*|off on|keep (?:the )?screen\b.*)$/i.test(text) ||
     /^(?:\d+(?:\.\d+)?\s*(?:ratings?|votes?|reviews?)\b|a star rating\b|photo credit\b|photography by\b)/i.test(text)) {
     type = 'NAVIGATION'
   } else if (cooking >= 2) {

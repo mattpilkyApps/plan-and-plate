@@ -7,7 +7,7 @@ export function isIngredientContinuation(text, servingSection = false) {
   if (/^\(optional\)$/i.test(text)) return true
   if (/^optional (?:garnishes?|toppings?)\s*:?$/i.test(text)) return false
   if (/^\(\s*(?:or|preferably|see\s+(?:tip|note))\b/i.test(text)) return true
-  if (/^optional\s*:\s*(?:\d|[¼½¾⅓⅔⅛⅜⅝⅞])/i.test(text)) return false
+  if (/^optional\s*:\s*(?:\d|[¼½¾⅓⅔⅛⅜⅝⅞]|a\s+(?:(?:small|large)\s+)?(?:handful|pinch)\b)/i.test(text)) return false
   return (
     /^(?:or\b|to serve\b|for serving\b|to taste\b|optional\b|plus\b|such as\b|and\b.*\bto serve\b)/i.test(text) ||
     isIngredientPreferenceNote(text) ||
@@ -25,6 +25,7 @@ export function isIngredientSubsection(line, nextLine) {
     !isIngredientContinuation(nextLine.text)
   return (
     /^for\s+(?:the\s+)?/i.test(text) ||
+    (line.text.endsWith(':') && /^(?:brownies|cake|frosting|icing|batter|topping|filling|dressing|sauce|pastry|dough|crust)$/i.test(text) && nextStartsIngredient) ||
     (line.headingLevel > 0 && !startsWithQuantity(text) && !isIngredientContinuation(text)) ||
     (/^(?:to serve|for serving|optional(?: toppings?| garnishes?)?)$/i.test(text) &&
       (line.headingLevel > 0 || line.text.endsWith(':') || nextStartsIngredient))

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {
   generateShoppingGroups,
   getIngredientCategory,
+  getShoppingCheckKey,
 } from '../src/utils/shoppingList.js'
 import { parseIngredientLine } from '../src/utils/ingredientParser.js'
 import {
@@ -65,8 +66,31 @@ test('unknown and incompatible units preserve all requirements without invented 
   )
   assert.equal(result.filter((item) => item.name === 'salt').length, 2)
   const oil = result.find((item) => item.name === 'olive oil')
-  assert.equal(oil.quantity, '2 tbsp + 3 tsp + 1 tbsp')
+  assert.equal(oil.quantity, '3 tbsp + 3 tsp')
   assert.equal(oil.sourceIds.length, 3)
+})
+
+test('an independently calculated basket survives serving edits, meal removal and manual household items', () => {
+  const recipes = [
+    { id: 'a', name: 'Roast', servings: 4, ingredients: '500 g potatoes\n2 onions\n50 ml olive oil\n2 bunches parsley\n100 g flour' },
+    { id: 'b', name: 'Gratin', servings: 2, ingredients: '0.5 kg potatoes\n1 onion\n0.05 l olive oil\n1 bunch parsley\n1 cup flour\n200 ml cream' },
+  ]
+  const plan = [{ id: 'm1', recipeId: 'a', plannedServings: 4 }, { id: 'm2', recipeId: 'b', plannedServings: 2 }]
+  const manual = [{ id: 'home', name: 'Toilet roll', quantity: '2', unit: 'packs', category: 'Toiletries' }]
+  const basket = (meals, clears = []) => rows(generateShoppingGroups(meals, recipes, clears, manual))
+  const summary = (items) => Object.fromEntries(items.map((item) => [item.name, item.quantity]))
+  const original = basket(plan)
+  assert.deepEqual(summary(original), { onions: '3', parsley: '3 bunches', potatoes: '1000 g', cream: '200 ml', flour: '100 g + 1 cup', 'olive oil': '100 ml', 'Toilet roll': '2 packs' })
+  const potato = original.find((item) => item.name === 'potatoes')
+  assert.deepEqual(potato.sources, ['Roast', 'Gratin'])
+  const updated = [{ ...plan[0], plannedServings: 8 }, plan[1]]
+  const larger = basket(updated)
+  const largerPotato = larger.find((item) => item.name === 'potatoes')
+  assert.deepEqual(summary(larger), { onions: '5', parsley: '5 bunches', potatoes: '1500 g', cream: '200 ml', flour: '200 g + 1 cup', 'olive oil': '150 ml', 'Toilet roll': '2 packs' })
+  assert.notEqual(getShoppingCheckKey(potato), getShoppingCheckKey(largerPotato))
+  assert.equal(basket(plan, potato.clearKeys).some((item) => item.name === 'potatoes'), false)
+  assert.equal(summary(basket(updated, potato.clearKeys)).potatoes, '1000 g')
+  assert.deepEqual(summary(basket([updated[0]])), { onions: '4', parsley: '4 bunches', potatoes: '1000 g', flour: '200 g', 'olive oil': '100 ml', 'Toilet roll': '2 packs' })
 })
 test('manual household items retain quantities, categories and notes', () => {
   const manual = [

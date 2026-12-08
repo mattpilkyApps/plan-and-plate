@@ -73,7 +73,10 @@ export default function ShoppingCategory({
               />
               <span className="shopping-item-copy">
                 <strong>{item.name}</strong>
-                {item.note && <small>{item.note}</small>}
+                {(item.note || item.optional) && (
+                  <small>{[item.note, item.optional === 'all' ? 'Optional' : item.optional === 'some' ? 'Includes optional amount' : ''].filter(Boolean).join(' · ')}</small>
+                )}
+                {item.needsAmountReview && <small>Check amount in recipe</small>}
               </span>
               {item.quantity && (
                 <span className="shopping-quantity">{item.quantity}</span>

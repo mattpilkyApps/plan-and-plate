@@ -69,6 +69,8 @@ export function indexRecipeSections(lines) {
     const { type } = classifyRecipeBlock(line)
     if (type === 'FOOTER') {
       const next = lines[index + 1]
+      if (ingredientStart < 0 && methodStart < 0 && explicitIngredientIndex > index &&
+          (isNutritionHeading(line.text) || /^recipe (?:from|source)\s*:?$/i.test(line.text))) continue
       const tab = isNutritionHeading(line.text) && !ingredientContentSeen && methodStart < 0 && next && (
         isIngredientsHeading(next.text) || isMethodHeading(next.text) || isNoiseLine(next.text) ||
         isBareIngredient(next) || isStrongMethodStart(methodLead(lines, index + 1), { requireOpening: true }))
@@ -101,7 +103,7 @@ export function indexRecipeSections(lines) {
       continue
     }
     if (isNoiseLine(line.text) || type === 'FOOTER') continue
-    if (methodStart < 0 && !isIngredientContinuation(line.text) && isStrongMethodStart(methodLead(lines, index), { requireOpening: ingredientStart < 0 })) {
+    if (methodStart < 0 && !isIngredientContinuation(line.text) && isStrongMethodStart(methodLead(lines, index), { requireOpening: ingredientStart < 0 || line.bullet })) {
       methodStart = index
       methodEvidence = 'inferred'
       continue

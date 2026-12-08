@@ -100,6 +100,7 @@ export function isNoiseLine(text) {
       /^(?:shopping list|share|subscribe|newsletter|sign up|log in)/,
       /^(?:(?:add to|copy|print|save) (?:shopping list|ingredients)|cook mode)\b/,
       /^(?:ready to shop\??|sign in to (?:shop|see your total price.*))$/,
+      /^(?:this recipe was developed at its original yield\b|image\s*:)/,
       /^(?:privacy policy|terms|all rights reserved|by\s|author\b)/,
       /^(?:course|cuisine|keyword|calories)\b/,
       /^(?:try (?:our|the) app|keep the screen awake|showing items)/,
@@ -162,7 +163,8 @@ export function readMetadata(lines) {
       if (field === 'servings') {
         // Keep ranges and mixed portion labels in the source for human review.
         if (!/^\d+\s*(?:[-\u2013\u2014/]|to|or)\s*\d/i.test(candidate) &&
-            !/^\d+\b.*(?:\b(?:and|plus|or)\b|\+)\s*\d/i.test(candidate)) {
+            !/^\d+\b.*(?:\b(?:and|plus|or)\b|\+)\s*\d/i.test(candidate) &&
+            !/^\d+\b.*\bas\s+(?:a|an)\b.*[,;]\s*\d/i.test(candidate)) {
           value = candidate.match(/^(\d+)\b/)?.[1] || ''
         }
       } else if (isTimeValue(candidate)) {
@@ -204,7 +206,7 @@ export function findRecipeName(lines, metadataLines) {
         !/[.!]$/.test(line.text),
     )
   const explicitTitle = candidates.find(
-    ({ headingLevel }) => headingLevel === 1 || headingLevel === 2,
+    ({ headingLevel }) => headingLevel === 1 || headingLevel === 2 || headingLevel === 3,
   )
   return explicitTitle?.text || (firstSection >= 0 ? candidates[0]?.text : '') || ''
 }

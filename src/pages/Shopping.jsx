@@ -40,6 +40,7 @@ import { getVisibleRecipes } from '../utils/recipeKeys'
 import {
   generateShoppingGroups,
   getIngredientCategory,
+  getShoppingCheckKey,
   shoppingCategoryOptions,
 } from '../utils/shoppingList'
 
@@ -170,13 +171,15 @@ export default function Shopping() {
     [context, cleared, manual],
   )
   const items = groups.flatMap((group) => group.items)
-  const completed = items.filter((item) => checked.includes(item.id))
+  const isChecked = (item) => checked.includes(getShoppingCheckKey(item))
+  const completed = items.filter(isChecked)
+  const checkedRowIds = completed.map((item) => item.id)
   const shownGroups =
     filter === 'remaining'
       ? groups
           .map((group) => ({
             ...group,
-            items: group.items.filter((item) => !checked.includes(item.id)),
+            items: group.items.filter((item) => !isChecked(item)),
           }))
           .filter((group) => group.items.length)
       : groups
@@ -188,7 +191,10 @@ export default function Shopping() {
   ).length
   const days = getDisplayDaysForWeek(context.week)
   const range = `${new Date(`${days[0].dateKey}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} – ${new Date(`${days[6].dateKey}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`
-  function toggle(id) {
+  function toggle(rowId) {
+    const item = items.find((row) => row.id === rowId)
+    if (!item) return
+    const id = getShoppingCheckKey(item)
     setChecked(
       saveCheckedShoppingItemIds(
         checked.includes(id)
@@ -247,20 +253,20 @@ export default function Shopping() {
       setManual(result)
     } else {
       const result = saveClearedShoppingItemIds([
-        ...new Set([...cleared, ...item.sourceIds]),
+        ...new Set([...cleared, ...item.clearKeys]),
       ])
-      if (!item.sourceIds.every((id) => result.includes(id))) return
+      if (!item.clearKeys.every((id) => result.includes(id))) return
       setCleared(result)
     }
     setChecked(
-      saveCheckedShoppingItemIds(checked.filter((id) => id !== item.id)),
+      saveCheckedShoppingItemIds(checked.filter((id) => id !== getShoppingCheckKey(item))),
     )
     setActiveItem(null)
   }
   function clearCompleted() {
     const generated = completed
       .filter((item) => !item.isManual)
-      .flatMap((item) => item.sourceIds)
+      .flatMap((item) => item.clearKeys)
     const ids = completed.filter((item) => item.isManual).map((item) => item.id)
     const nextCleared = saveClearedShoppingItemIds([
       ...new Set([...cleared, ...generated]),
@@ -276,7 +282,7 @@ export default function Shopping() {
       saveCheckedShoppingItemIds(
         checked.filter(
           (id) =>
-            !completed.some((item) => item.id === id) ||
+            !completed.some((item) => getShoppingCheckKey(item) === id) ||
             remainingIds.includes(id),
         ),
       ),
@@ -385,7 +391,7 @@ export default function Shopping() {
           <ShoppingCategory
             key={group.name}
             group={group}
-            checkedItemIds={checked}
+            checkedItemIds={checkedRowIds}
             onToggleItem={toggle}
             onOpenItem={setActiveItem}
           />

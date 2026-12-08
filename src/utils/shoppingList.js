@@ -249,6 +249,9 @@ export function getIngredientCategory(ingredientName, unit = '', source = '') {
 
   const specificCategory = getSpecificShoppingCategory(name, normalizeSearchText(source))
   if (specificCategory) return specificCategory
+  const hasPreservingPack = /\b(?:tin|tins|can|cans|tinned|canned|jar|jarred|pickled)\b/.test(normalizeSearchText(source || name))
+  if (!hasPreservingPack && /\b(?:(?:green|runner|french|fine|string) beans?|podded peas|fresh cilantro|fresh fennel tops|avocados?|radishes|bell peppers?)\b/.test(name))
+    return 'Fresh Produce'
 
   if (hasKeyword(name, categoryKeywordGroups.oilsAndCooking)) {
     return 'Oils & Cooking'
@@ -362,6 +365,7 @@ function normalizeUnit(unit) {
   const cleanUnit = unit.toLowerCase().trim()
 
   if (cleanUnit === 'pinches') return 'pinch'
+  if (cleanUnit === 'bunches') return 'bunch'
   return cleanUnit.replace(/s$/, '')
 }
 
@@ -419,75 +423,48 @@ function getShoppingItemDisplay(ingredient, scale) {
   }
 }
 
+const metricConversion = {
+  g: ['mass', 1], kg: ['mass', 1000],
+  ml: ['volume', 1], l: ['volume', 1000],
+}
+
 function addGeneratedItemToGroup(groupedItems, category, item) {
   if (item.scaledQuantity === null) {
     groupedItems[category].push({ ...item, recipeNotes: [item.note] })
     return
   }
 
-  const normalizedUnit = normalizeUnit(item.unit)
-  const normalizedName = normalizeIngredientName(item.name)
-  const mergeKey = `${normalizedName}-${normalizedUnit}`
-  const existingItem = groupedItems[category].find(
-    (groupedItem) => groupedItem.mergeKey === mergeKey,
-  )
-  const sameNameItem = groupedItems[category].find((groupedItem) => {
-    return (
-      groupedItem.mergeKey &&
-      normalizeIngredientName(groupedItem.name) === normalizedName
-    )
+  const unit = normalizeUnit(item.unit)
+  const name = normalizeIngredientName(item.name)
+  const [unitKey, multiplier] = metricConversion[unit] || [unit, 1]
+  let row = groupedItems[category].find((entry) => entry.mergeKey === name)
+  if (!row) {
+    row = { ...item, mergeKey: name, quantities: new Map(), recipeNotes: [item.note] }
+    groupedItems[category].push(row)
+  } else {
+    row.sourceIds.push(...item.sourceIds)
+    row.clearKeys.push(...item.clearKeys)
+    row.optionalCount += item.optionalCount
+    row.rawText = `${row.rawText}; ${item.rawText}`
+    if (!row.recipeNotes.includes(item.note)) row.recipeNotes.push(item.note)
+  }
+
+  const quantity = row.quantities.get(unitKey)
+  if (quantity) quantity.value += item.scaledQuantity * multiplier
+  else row.quantities.set(unitKey, {
+    value: item.scaledQuantity * multiplier, multiplier, unit,
   })
+  // Only metric mass ↔ mass and metric volume ↔ volume convert here. A
+  // cup of flour never merges numerically with grams without an explicit
+  // equivalent from the recipe.
+  row.quantity = [...row.quantities.values()].map(({ value, multiplier, unit }) =>
+    formatMergedQuantity(value / multiplier, unit),
+  ).join(' + ')
+}
 
-  if (!existingItem) {
-    if (sameNameItem) {
-      sameNameItem.sourceIds.push(...item.sourceIds)
-      sameNameItem.quantity = [sameNameItem.quantity, item.quantity]
-        .filter(Boolean)
-        .join(' + ')
-      sameNameItem.rawText = `${sameNameItem.rawText}; ${item.rawText}`
-      sameNameItem.scaledQuantity = null
-
-      if (!sameNameItem.recipeNotes.includes(item.note)) {
-        sameNameItem.recipeNotes.push(item.note)
-      }
-
-      return
-    }
-
-    groupedItems[category].push({
-      ...item,
-      mergeKey,
-      quantity: formatMergedQuantity(item.scaledQuantity, item.unit),
-      recipeNotes: [item.note],
-    })
-    return
-  }
-
-  existingItem.sourceIds.push(...item.sourceIds)
-
-  if (existingItem.scaledQuantity === null) {
-    existingItem.quantity = [existingItem.quantity, item.quantity]
-      .filter(Boolean)
-      .join(' + ')
-    existingItem.rawText = `${existingItem.rawText}; ${item.rawText}`
-
-    if (!existingItem.recipeNotes.includes(item.note)) {
-      existingItem.recipeNotes.push(item.note)
-    }
-
-    return
-  }
-
-  existingItem.scaledQuantity += item.scaledQuantity
-  existingItem.quantity = formatMergedQuantity(
-    existingItem.scaledQuantity,
-    existingItem.unit,
-  )
-  existingItem.rawText = `${existingItem.rawText}; ${item.rawText}`
-
-  if (!existingItem.recipeNotes.includes(item.note)) {
-    existingItem.recipeNotes.push(item.note)
-  }
+export function getShoppingCheckKey(item) {
+  if (item.isManual) return item.id
+  return 'recipe-quantity:' + JSON.stringify([...(item.clearKeys || item.sourceIds || [item.id])].sort())
 }
 
 function getUsefulGeneratedNote(item) {
@@ -515,6 +492,9 @@ function cleanShoppingItem(item) {
     quantity: item.quantity,
     rawText: item.rawText,
     sourceIds: item.sourceIds || [item.id],
+    clearKeys: item.clearKeys || [item.id],
+    optional: item.optionalCount ? item.optionalCount === item.sourceIds.length ? 'all' : 'some' : '',
+    needsAmountReview: Boolean(item.needsAmountReview),
     sources: item.recipeNotes || (item.note ? [item.note] : []),
   }
 }
@@ -539,11 +519,11 @@ export function generateShoppingGroups(
     getRecipeIngredients(recipe).forEach((ingredient, index) => {
       const itemId = `${plannedMeal.id}-${index}-${ingredient.rawText}`
 
-      if (clearedItemIds.includes(itemId)) {
+      const scale = getServingScale(plannedMeal, recipe)
+      const clearKey = 'recipe-contribution:' + JSON.stringify([itemId, scale, ingredient.quantity, ingredient.unit])
+      if (clearedItemIds.includes(clearKey) || clearedItemIds.includes(itemId)) {
         return
       }
-
-      const scale = getServingScale(plannedMeal, recipe)
       const displayItem = getShoppingItemDisplay(ingredient, scale)
       const category = getIngredientCategory(
         displayItem.name || ingredient.name,
@@ -554,13 +534,20 @@ export function generateShoppingGroups(
       addGeneratedItemToGroup(groupedItems, category, {
         id: itemId,
         sourceIds: [itemId],
+        clearKeys: [clearKey],
         isManual: false,
         name: displayItem.name,
         quantity: displayItem.quantity,
         scaledQuantity: displayItem.scaledQuantity,
         unit: ingredient.unit || '',
         rawText: ingredient.rawText,
+        optionalCount: /^optional\s*:/i.test(ingredient.rawText) ||
+          (!/\bor\b/i.test(ingredient.rawText) && /(?:,\s*optional|\(\s*optional\s*\))\s*$/i.test(ingredient.rawText))
+          ? 1 : 0,
         note: recipe.name,
+        needsAmountReview: displayItem.scaledQuantity === null &&
+          (/\d\s*-\s*\d/.test(ingredient.quantity || '') ||
+            /^\s*\d+\/\d+\s+(?:super-)?(?:small|medium|large)\s+or\b/i.test(ingredient.rawText || '')),
       })
     })
   })
