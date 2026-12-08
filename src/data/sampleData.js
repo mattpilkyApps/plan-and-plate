@@ -1,4 +1,7 @@
+import { complexPreviewRecipes } from './complexPreviewRecipes.js'
+
 export const recipes = [
+  ...complexPreviewRecipes,
   {
     name: 'Spaghetti Bolognese',
     mealType: 'Dinner',

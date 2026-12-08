@@ -5,14 +5,15 @@ export const preparationWords = 'chopped|diced|sliced|minced|grated|peeled|crush
 export const preparationAdverbs = 'finely|roughly|thinly|freshly'
 const preparationLead = `(?:(?:${preparationAdverbs})\\s+)?(?:${preparationWords})`
 const ingredientParts = 'whites?|greens?|leaves|stems?|stalks?|seeds?|skins?'
-const partPreparation = `(?:${ingredientParts})(?:\\s+and\\s+(?:${ingredientParts}))?\\s+(?:separated|removed|reserved|discarded)`
+const partPreparation = `(?:${ingredientParts})(?:\\s+and\\s+(?:${ingredientParts}))?\\s+(?:picked|separated|removed|reserved|discarded)`
+const wrappedDetails = 'soaked\\b|thawed\\b|for\\s+(?:greasing|dusting|drizzling|brushing)\\b|include\\b.*\\bif you like\\b'
 const preparationContinuation = new RegExp(
-  `^(?:${preparationLead})(?:$|[,\\s]+(?:and|or|if|with|into|until|then|to)\\b)|^(?:cut\\s+(?:into|in|lengthways|crossways)|made\\s+with|prepared\\s+with|${partPreparation})\\b`,
+  `^(?:${preparationLead})(?:$|[,\\s]+(?:and|or|if|with|into|until|then|to)\\b)|^(?:cut\\s+(?:into|in|lengthways|crossways)|made\\s+with|prepared\\s+with|${partPreparation})\\b|^(?:${wrappedDetails})`,
   'i',
 )
 
 export const preparationNotePattern = new RegExp(
-  `,\\s*(?:${preparationLead}|cut|torn|made with|prepared with|${partPreparation})\\b.*$`,
+  `,\\s*(?:${preparationLead}|cut|torn|made with|prepared with|${partPreparation}|(?:${wrappedDetails}))\\b.*$`,
   'i',
 )
 

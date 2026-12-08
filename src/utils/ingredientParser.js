@@ -104,6 +104,7 @@ const unicodeFractions = {
 }
 
 const metricUnits = ['g', 'kg', 'ml', 'l']
+const removePackageWrapper = (name) => name.replace(/^(?:jars?|packs?|packets?)\s+(?:of\s+)?/i, '')
 const measureModifiers = ['level', 'heaped', 'rounded', 'small', 'medium', 'large']
 const nameCleanups = [
   /^\s*(?:small|large)?\s*handful\s+(?:of\s+)?/i,
@@ -307,7 +308,7 @@ function buildIngredientFromParts(rawText, parsedLine) {
       rawText,
       quantity: preferredMetric.amount,
       unit: preferredMetric.unit,
-      name: cleanIngredientName(preferredMetric.name),
+      name: cleanIngredientName(removePackageWrapper(preferredMetric.name)),
     }
   }
 
@@ -316,7 +317,7 @@ function buildIngredientFromParts(rawText, parsedLine) {
       rawText,
       quantity: parsedLine.amount,
       unit,
-      name: cleanIngredientName(parsedLine.restOfLine),
+      name: cleanIngredientName(metricUnits.includes(unit) ? removePackageWrapper(parsedLine.restOfLine) : parsedLine.restOfLine),
     }
   }
 
@@ -392,7 +393,7 @@ export function readIngredientPackage(text) {
 
   const unit = canonicalUnit(match[3])
   const name = metricUnits.includes(unit)
-    ? match[4].replace(/^(?:jars?|packs?|packets?)\s+(?:of\s+)?/i, '')
+    ? removePackageWrapper(match[4])
     : match[4]
   return { count: multiplier, size: packageQuantity, unit, name }
 }
@@ -483,7 +484,7 @@ function getPreferredMetricParts(parsedLine) {
 
 
   const dualMeasureMatch = parsedLine.restOfLine.match(
-    /^\/\d+(?:\.\d+)?(?:\s+\d+\/\d+|\/\d+(?:\.\d+)?)?\s*(?:fl\s*)?(?:oz|lb|lbs|pint|pints|pt)\s+(.+)$/i,
+    /^\/\d+(?:\.\d+)?(?:\s+\d+\/\d+|\/\d+(?:\.\d+)?)?\s*(?:lbs?\s+\d+(?:\.\d+)?\s*oz|(?:fl\s*)?(?:oz|lbs?|pints?|pt))\s+(.+)$/i,
   )
 
   if (!dualMeasureMatch) {
@@ -601,12 +602,21 @@ export function parseIngredientLine(line) {
     /^(?:a\s+)?(?:(?:small|large)\s+)?(pinch|handful)\s+(?:of\s+)?(.+)$/i,
   )
   const parsedLine = splitAmountAndName(parseableText) || splitNameAndAmount(parseableText)
+  const trailingWeight = parseableText.match(/^(.+?)(?:,\s*|\s+)(?:\([^)]*\)\s*)?(?:of\s+(?:around|about)|weighing(?:\s+(?:around|about))?)\s+(\d+(?:\.\d+)?)\s*(kg|g)\b(?:\/.*)?$/i)
   const packageMultiplierIngredient = parsePackageMultiplierLine(
     originalRawText,
     parseableText,
   )
 
   let ingredient = packageMultiplierIngredient || parseCountedPackageLine(originalRawText, parseableText)
+  if (!ingredient && trailingWeight) {
+    ingredient = {
+      rawText: originalRawText,
+      quantity: trailingWeight[2],
+      unit: trailingWeight[3].toLowerCase(),
+      name: cleanIngredientName(trailingWeight[1].replace(/^a good\s+/i, '')),
+    }
+  }
   if (!ingredient && implicitMeasure) {
     ingredient = {
       rawText: originalRawText,

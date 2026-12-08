@@ -21,6 +21,7 @@ import BottomSheet from '../components/ui/BottomSheet'
 import Pressable from '../components/ui/Pressable'
 import StatusToast from '../components/ui/StatusToast'
 import { recipes as samples } from '../data/sampleData'
+import { guideSteps } from '../domain/cooking/recipeGuide.js'
 import {
   createLocalId,
   deleteSavedRecipe,
@@ -81,13 +82,7 @@ export default function RecipeDetail() {
   const ingredients = recipe.parsedIngredients?.length
     ? recipe.parsedIngredients
     : parseIngredients(recipe.ingredients || '')
-  const rawMethod = recipe.method || recipe.instructions || ''
-  const steps = Array.isArray(rawMethod)
-    ? rawMethod
-    : rawMethod
-        .split(/\n+/)
-        .map((line) => line.replace(/^\s*\d+[.)]\s*/, '').trim())
-        .filter(Boolean)
+  const steps = guideSteps(recipe)
   const scale = Number(servings) / (Number(recipe.servings) || 1)
   function addToWeek() {
     const item = {
@@ -328,9 +323,14 @@ export default function RecipeDetail() {
             {steps.length ? (
               <ol className="method-list">
                 {steps.map((step, index) => (
-                  <li key={index}>
+                  <li key={step.id}>
                     <span>{index + 1}</span>
-                    <p>{step}</p>
+                    <p>
+                      {step.stage && step.stage !== steps[index - 1]?.stage && (
+                        <small className="block font-bold">{step.stage}</small>
+                      )}
+                      {step.text}
+                    </p>
                   </li>
                 ))}
               </ol>

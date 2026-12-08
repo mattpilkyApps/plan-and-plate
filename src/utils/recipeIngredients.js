@@ -5,6 +5,7 @@ import { getHeading, startsWithQuantity, isNoiseLine, isMethodHeading, isStopHea
 
 export function isIngredientContinuation(text, servingSection = false) {
   if (/^\(optional\)$/i.test(text)) return true
+  if (/^\(\s*(?:or|preferably|see\s+(?:tip|note))\b/i.test(text)) return true
   if (/^optional\s*:\s*(?:\d|[¼½¾⅓⅔⅛⅜⅝⅞])/i.test(text)) return false
   return (
     /^(?:or\b|to serve\b|for serving\b|to taste\b|optional\b|plus\b|such as\b|and\b.*\bto serve\b)/i.test(text) ||
@@ -17,6 +18,7 @@ export function isIngredientContinuation(text, servingSection = false) {
 
 export function isIngredientSubsection(line, nextLine) {
   const text = getHeading(line.text)
+  if (!line.headingLevel && /^(?:for greasing|for dusting|for drizzling|for brushing)\b/i.test(text)) return false
   const nextStartsIngredient = nextLine && !isNoiseLine(nextLine.text) &&
     !isMethodHeading(nextLine.text) && !isStopHeading(nextLine.text) &&
     !isIngredientContinuation(nextLine.text)
@@ -34,6 +36,14 @@ function isMeasureOnly(text) {
 
 function appendIngredient(ingredients, line, servingSection = false) {
   const text = line.text
+  const previous = ingredients.at(-1) || ''
+  if (!line.bullet && (
+    /^sheets?$/i.test(text) && /\blasagne$/i.test(previous) ||
+    /^sprigs?,\s*(?:leaves|stems)\b/i.test(text) && startsWithQuantity(previous)
+  )) {
+    ingredients[ingredients.length - 1] += ' ' + text
+    return
+  }
   if (ingredients.length && isMeasureOnly(ingredients.at(-1)) && !startsWithQuantity(text)) {
     ingredients[ingredients.length - 1] += ' ' + text
     return
@@ -66,6 +76,8 @@ export function extractRecipeIngredients(lines) {
   let servingSection = false
   for (let index = 0; index < lines.length; index += 1) {
     const line = lines[index]
+    if (ingredients.length && /^you will need:?$/i.test(line.text) &&
+        /^(?:an?\s+)?(?:pasta machine|food processor|blender|cake tin|rolling pin|piping bag|kitchen thermometer)\b/i.test(lines[index + 1]?.text || '')) break
     if (isIngredientsHeading(line.text) || isNoiseLine(line.text)) continue
     if (/^\(optional\)$/i.test(line.text)) {
       if (ingredients.length > (sections.at(-1)?.startIndex ?? 0)) {
