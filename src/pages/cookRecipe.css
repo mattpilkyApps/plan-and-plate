@@ -52,3 +52,10 @@
 @media (max-width: 700px) {
   .cook-guide { padding-bottom: 0; }
 }
+.cook-step-measures { margin-top: 16px; padding: 11px 14px; border: 1px solid #cfdbc9; border-radius: 12px; background: #fffefa; }
+.cook-step-measures h3 { color: #355543; font-size: .8rem; font-weight: 730; margin-bottom: 4px; }
+.cook-step-measures li { font-weight: 650; overflow-wrap: anywhere; }
+.cook-step-measures .cook-check-amount { color: #6d4d18; font-size: .9rem; margin-top: 4px; }
+.cook-original summary { list-style: revert; cursor: pointer; color: #2d543b; min-height: 44px; font-size: .9rem; padding: 11px 0; }
+.cook-original p { font-size: .9rem; white-space: pre-line; overflow-wrap: anywhere; }
+.cook-original + .cook-tools { margin-top: 4px; }

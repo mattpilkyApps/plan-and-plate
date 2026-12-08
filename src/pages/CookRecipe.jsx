@@ -5,6 +5,7 @@ import Pressable from '../components/ui/Pressable'
 import { recipes as samples } from '../data/sampleData'
 import { SAFETY_POLICY } from '../domain/cooking/compiler.js'
 import { cookingServings, customDuration, extendTimer, guideIdentity, guideSteps, restoreGuide, secondsLeft, timerTarget } from '../domain/cooking/recipeGuide.js'
+import { withStepAmounts } from '../domain/cooking/stepAmounts.js'
 import { formatIngredientForSingleUnit, parseIngredients } from '../utils/ingredientParser'
 import { getRemovedRecipeIds, getSavedRecipes } from '../utils/localStorage'
 import { findRecipeByKey, getRecipeId, getRecipeKey, getVisibleRecipes } from '../utils/recipeKeys'
@@ -53,7 +54,7 @@ function CookingIngredients({ recipe, servings }) {
           return <li key={index}>{text}</li>
         })}
       </ul>
-      {scale !== 1 && <p>Ingredient quantities are scaled where possible. The method and times stay as written.</p>}
+      {scale !== 1 && <p>Only confirmed amounts are scaled. Cooking times stay as written.</p>}
     </details>
   )
 }
@@ -198,10 +199,25 @@ function GuideSession({ recipe, steps, servings, storageKey }) {
         </div>
         <progress className="cook-meter" aria-label="Recipe progress" value={complete ? steps.length : step + 1} max={steps.length} />
         <h2 ref={heading} tabIndex={-1} className="cook-instruction">
-          {complete ? 'Ready to serve?' : instructionBlocks(active.text).map((block, index) =>
+          {complete ? 'Ready to serve?' : instructionBlocks(active.instruction).map((block, index) =>
             <span key={index}>{block}</span>,
           )}
         </h2>
+        {!complete && (active.measures.length > 0 || active.checkAmount) && (
+          <div className="cook-step-measures">
+            <h3>For this step</h3>
+            {active.measures.length > 0 && (
+              <ul>{active.measures.map((measure, index) => <li key={index}>{measure}</li>)}</ul>
+            )}
+            {active.checkAmount && <p className="cook-check-amount">Check the amount in the recipe. Not every portion in this step could be measured.</p>}
+          </div>
+        )}
+        {!complete && active.instruction !== active.text && (
+          <details className="cook-original" key={active.id}>
+            <summary>Original wording</summary>
+            <p>{active.text}</p>
+          </details>
+        )}
         {complete && <p>Check that the food is ready before serving. A timer can’t tell you whether it’s cooked through.</p>}
         {!complete && (
           <div className="cook-tools">
@@ -303,5 +319,5 @@ export default function CookRecipe() {
   }
   const servings = cookingServings(search.get('servings'), recipe.servings)
   const key = guideIdentity(getRecipeId(recipe), steps, servings)
-  return <GuideSession key={key} recipe={recipe} steps={steps} servings={servings} storageKey={key} />
+  return <GuideSession key={key} recipe={recipe} steps={withStepAmounts(recipe, steps, servings)} servings={servings} storageKey={key} />
 }
