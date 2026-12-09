@@ -24,6 +24,11 @@ const colonComponent = /^(?:[\p{L}’'-]+\s+){0,5}(?:rice|saffron|biryani|garnis
 export function isIngredientSubsection(line, nextLine) {
   const text = getHeading(line.text).replace(/[*†]+$/, '').replace(/\s*\([^)]*\)$/, '').trim()
   if (!line.bullet && /^for serving optional$/i.test(text)) return true
+  const nextFood = startsWithQuantity(nextLine?.text || '') ? nextLine.text : ''
+  if (!line.bullet && nextFood && (
+    /^[\p{L} -]{2,22} and (?:marinade|coating)$/iu.test(text) ||
+    /^(?:rice|spinach)$/i.test(text) && new RegExp(`\\b${text}\\b`, 'i').test(nextFood)
+  )) return true
   if (!line.bullet && /^.+ variation$/i.test(text) && nextLine &&
       /^(?:base recipe\b|[\d¼½¾⅓⅔⅛⅜⅝⅞])/i.test(nextLine.text)) return true
   if (!line.headingLevel && /^(?:for greasing|for dusting|for drizzling|for brushing)\b/i.test(text)) return false

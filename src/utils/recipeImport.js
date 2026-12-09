@@ -16,7 +16,7 @@ export function parsePastedRecipe(text, { includeDiagnostics = false } = {}) {
   let recoveredTitle = ''
   // Browser copies often start with navigation, even a menu labelled
   // Ingredients. Recover only one corroborated later recipe card.
-  if (chrome || (lines.length >= 16 && (sections.methodStart < 0 || sections.ingredientHeading < sections.methodStart))) {
+  if (chrome || (lines.length >= 16 && (sections.methodStart < 0 || (sections.ingredientHeading >= 0 && sections.ingredientHeading < sections.methodStart)))) {
     const recovered = recoverRecipeCard(lines, { allowIngredientOnly: !chrome || sections.methodStart < 0 })
     if (recovered) ({ lines, sections, title: recoveredTitle } = recovered)
   }

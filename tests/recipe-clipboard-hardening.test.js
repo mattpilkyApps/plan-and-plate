@@ -108,3 +108,20 @@ for (const gap of ['\n','\n\n','\n\n\n']) {
     }
   }
 }
+
+test('a method-only paste never replaces that method with a later related recipe card', () => {
+  const tail = [
+    'Method','Simmer the onions until tender.','Comments','18 Comments',
+    'Related Tomato Soup','Some recipe links','Related Tomato Soup','Author: Avery',
+    'Serves 5','Ingredients','2 tomatoes','500ml stock','Method','Boil the tomatoes for 5 minutes.',
+  ].join('\n')
+  const r = assembleRecipeFragments([first,tail],{includeDiagnostics:true})
+  assert.match(r.method,/Simmer the onions/)
+  assert.doesNotMatch(r.method,/Boil the tomatoes/)
+  assert.equal(r.name,'Rustic Four Bean Soup')
+})
+
+test('plain component headings do not become groceries when the item is also named below', () => {
+  const r = parsePastedRecipe('Chicken Rice\nServes 4\nIngredients\nChicken and Marinade\n500g chicken thighs\n1 lemon\nRice\n1 cup long grain rice\n2 cups stock\nMethod\nBake the chicken and rice at 180C until cooked through.')
+  assert.deepEqual(r.ingredients.split('\n'), ['500g chicken thighs','1 lemon','1 cup long grain rice','2 cups stock'])
+})
