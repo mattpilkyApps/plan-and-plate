@@ -169,7 +169,8 @@ export function readMetadata(lines) {
       let value = ''
       if (field === 'servings') {
         // Preserve non-diner or ambiguous outputs instead of guessing a serving count.
-        const batchYield = /^(?:yield|makes)$/i.test(match[1]) &&
+        const isBatchUnit = /^\d+\s+\(?(?:balls?|biscuits?|cookies?|fish cakes?|loaves?|muffins?|pieces?|rolls?|scones?|slices?)\)?(?:\s|$)/i.test(candidate)
+        const batchYield = isBatchUnit || /^(?:yield|makes)$/i.test(match[1]) &&
           !/^\d+\s+(?:servings?|portions?|people|persons?)$/i.test(candidate) &&
           (!/^\d+$/.test(candidate) || /^makes$/i.test(match[1]))
         const mixed = /^\d+\s*(?:[-\u2013\u2014/]|to|or)\s*\d/i.test(candidate) ||

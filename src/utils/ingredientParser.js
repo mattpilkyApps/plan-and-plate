@@ -535,6 +535,8 @@ export function cleanIngredientName(name) {
   const primaryName = withoutParentheticals(name)
     .replace(/^a few\s+/i, '')
     .replace(/^([\p{L}-]+)\s+or\s+[\p{L}-]+\s+oil\b/iu, '$1 oil')
+    .replace(/\b(duck|goose) or (?:duck|goose) fat\b/i, '$1 fat')
+    .replace(/\b(Chinese|Japanese|Asian) or (?:Chinese|Japanese|Asian) (eggplants?|aubergines?)\b/i, '$1 $2')
     .replace(/\b(white|yellow|red|brown|green) or (?:white|yellow|red|brown|green) (onions?|peppers?)\b/i, '$1 $2')
     .replace(/\s+(?:thoroughly\s+)?rinsed in cold water(?:\s*(?:and|\+)\s*drained)?\s*$/i, '')
     .replace(/\s+or\s+.+$/i, '')

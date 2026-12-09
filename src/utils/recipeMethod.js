@@ -52,6 +52,7 @@ export function extractRecipeMethod(lines, ingredients) {
   }
   const confirmedCaptions = [...captions].filter(([, numbers]) => numbers.size >= 3).map(([label]) => label)
   const blocks = lines.filter(({ text }) =>
+    !/^[\p{L}][\p{L}0-9 &’'-]{1,48} [–—-] step \d{1,2}$/iu.test(text) &&
     !confirmedCaptions.includes(captionLabel.exec(text)?.[1].toLowerCase()) &&
     !confirmedCaptions.some((label) => text.toLowerCase() === label + ' ingredients' || text.toLowerCase() === label + ' finished'))
     .map((line) => ({ ...line, ...classifyRecipeBlock(line, words) }))
@@ -153,7 +154,7 @@ export function extractRecipeMethod(lines, ingredients) {
       break
     }
     if (block.type === 'RECIPE_NOTE_HEADING') {
-      if (!/^recipe notes:?$/i.test(block.text) && hasNumberedStepAhead(index)) continue
+      if (!/^(?:recipe notes|test kitchen tips? for)\b/i.test(block.text) && hasNumberedStepAhead(index)) continue
       discardPending('recipe-notes')
       stoppedBy = 'recipe-notes'
       state = 'AFTER_RECIPE'

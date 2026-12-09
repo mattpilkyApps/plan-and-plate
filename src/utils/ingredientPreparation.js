@@ -1,7 +1,7 @@
 // Shared preparation grammar for extraction and canonical-name cleanup.
 // A prepared food name ("grated cheese") is different from a preparation
 // clause ("grated or 1 tsp paste"). Keep that distinction in one place.
-export const preparationWords = 'chopped|diced|sliced|minced|grated|peeled|crushed|bashed|drained|rinsed|deseeded|trimmed|sifted|cubed|softened|beaten|shredded|pressed|melted|juiced|torn|quartered|halved|scaled|pin-boned|scrubbed|zested'
+export const preparationWords = 'chopped|diced|sliced|minced|grated|peeled|crushed|bashed|drained|rinsed|washed|deseeded|trimmed|sifted|cubed|softened|beaten|shredded|pressed|melted|juiced|torn|quartered|halved|scaled|pin-boned|scrubbed|zested'
 export const preparationAdverbs = 'finely|roughly|thinly|freshly'
 const preparationLead = `(?:(?:${preparationAdverbs})\\s+)?(?:${preparationWords})`
 const ingredientParts = 'whites?|greens?|leaves|stems?|stalks?|seeds?|skins?|tops|ends'

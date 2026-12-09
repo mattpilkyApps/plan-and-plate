@@ -7,7 +7,7 @@ import { getHeading, startsWithQuantity, isNoiseLine, isMethodHeading, isStopHea
 export function isIngredientContinuation(text, servingSection = false) {
   if (/^\(optional\)$/i.test(text)) return true
   if (/^optional (?:garnishes?|toppings?)\s*:?$/i.test(text)) return false
-  if (/^\(\s*(?:or|about|preferably|see\s+(?:tip|note))\b/i.test(text)) return true
+  if (/^\(\s*(?:or|for a|about|preferably|see\s+(?:tip|note))\b/i.test(text)) return true
   if (/^optional\s*:\s*(?:\d|[¼½¾⅓⅔⅛⅜⅝⅞]|a\s+(?:(?:small|large)\s+)?(?:handful|pinch)\b)/i.test(text)) return false
   return (
     /^(?:or\b|to serve\b|for serving\b|to taste\b|optional\b|plus\b|such as\b|and\b.*\bto serve\b)/i.test(text) ||
@@ -53,7 +53,8 @@ function appendIngredient(ingredients, line, servingSection = false) {
   const previous = ingredients.at(-1) || ''
   if (!line.bullet && (
     /^sheets?$/i.test(text) && /\blasagne$/i.test(previous) ||
-    /^sprigs?,\s*(?:leaves|stems)\b/i.test(text) && startsWithQuantity(previous)
+    /^sprigs?,\s*(?:leaves|stems)\b/i.test(text) && startsWithQuantity(previous) ||
+    /^cloves?(?:,|$)/i.test(text) && /\bgarlic$/i.test(previous) && startsWithQuantity(previous)
   )) {
     ingredients[ingredients.length - 1] += ' ' + text
     return

@@ -82,7 +82,9 @@ export function parsePastedRecipe(text, { includeDiagnostics = false } = {}) {
   return result
 }
 
-const cardTitleKey = (text) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')
+const cardTitleKey = (text) => text.toLowerCase()
+  .replace(/^(one|two|three)(?=[ -])/, (word) => ({ one: '1', two: '2', three: '3' })[word])
+  .replace(/[^\p{L}\p{N}]+/gu, '')
 const cardMetadata = /^(?:(?:serves?|servings|yield)\s*:?\s*\d|recipe by\b|updated on\b|by\s*:|author\b|(?:prep|cook|total)(?: time)?[:\s]|\d(?:[.\d]*) from \d+ votes)/i
 const cardRating = /^\d(?:[.\d]*) from \d+ (?:votes|ratings|reviews)\b/i
 
@@ -109,8 +111,10 @@ function recoverRecipeCard(lines, { allowIngredientOnly }) {
       const corroborated = positions.get(key).some((position) => position < i)
       const ratingNext = cardRating.test(next[0]?.text || '') && /^(?:by|author)\b/i.test(next[1]?.text || '')
       if ((!corroborated && !ratingNext) || !next.some(({ text }) => cardMetadata.test(text))) continue
-      if (!candidate || ratingNext) candidate = { text, i, key }
-      if (ratingNext) break
+      const authorNext = next.slice(0, 3).some(({ text }) => /^(?:by:|author\b|updated on|recipe by)/i.test(text))
+      const rank = ratingNext ? 3 : authorNext ? 2 : 1
+      if (!candidate || rank > candidate.rank) candidate = { text, i, key, rank }
+      if (rank === 3) break
     }
     if (!candidate) continue
     const cropped = lines.slice(candidate.i)
