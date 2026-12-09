@@ -107,15 +107,17 @@ function recoverRecipeCard(lines, { allowIngredientOnly }) {
       if (isIngredientsHeading(text) || isMethodHeading(text)) break
       if (bullet || text.length < 4 || text.length > 115 || text.split(/\s+/).length > 15 ||
           /^[\d]+\s/.test(text) || /[.:?]$/.test(text) || isNoiseLine(text) || cardMetadata.test(text)) continue
+      if (/^(?:recipe by|author)\s*:?$/i.test(lines[i - 1]?.text || '')) continue
       const key = cardTitleKey(text)
       const next = lines.slice(i + 1, Math.min(index, i + 18))
       const corroborated = positions.get(key).some((position) => position < i)
+      const titleByDate = /^updated on\b/i.test(next[0]?.text || '') && next.some(({ text }) => /^(?:recipe by|by:|author)\b/i.test(text))
       const ratingNext = cardRating.test(next[0]?.text || '') && /^(?:by|author)\b/i.test(next[1]?.text || '')
-      if ((!corroborated && !ratingNext) || !next.some(({ text }) => cardMetadata.test(text))) continue
+      if ((!corroborated && !ratingNext && !titleByDate) || !next.some(({ text }) => cardMetadata.test(text))) continue
       const authorNext = next.slice(0, 3).some(({ text }) => /^(?:by:|author\b|updated on|recipe by)/i.test(text))
-      const rank = ratingNext ? 3 : authorNext ? 2 : 1
+      const rank = titleByDate ? 4 : ratingNext ? 3 : authorNext ? 2 : 1
       if (!candidate || rank > candidate.rank) candidate = { text, i, key, rank }
-      if (rank === 3) break
+      if (rank === 4) break
     }
     if (!candidate) continue
     const cropped = lines.slice(candidate.i)

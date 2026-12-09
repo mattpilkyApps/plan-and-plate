@@ -44,7 +44,7 @@ export function isRecipeEndHeading(text) {
   const heading = sectionHeading(text)
   return heading.length < 120 && (
     /^(?:nutrition(?:al information)?)(?:\s*[:(]|\s+per\b|$)/.test(heading) ||
-    /^nutrition facts\b/.test(heading) ||
+    /^nutrition facts\b|^nutrition information is (?:a (?:rough )?)?estimate\b/.test(heading) ||
     /^did you make this\?(?:tag|share|rate|let)/.test(heading) ||
     /^(?:more recipes like this|you may also like)[.…:]/.test(heading) ||
     /^(?:reviews?|comments?)(?:\s*(?:\(\d+\)|\d+))?$/.test(heading) ||

@@ -136,3 +136,16 @@ test('a publisher-credit image caption cannot outweigh the repeated recipe title
   assert.equal(r.name,heading)
   assert.match(r.method,/Simmer for 25 minutes/)
 })
+
+test('an author byline and a nutrition estimate never become recipe content', () => {
+  const input = [
+    'Country scones','Updated on July 10, 2026','4.7 out of 5 stars 381 Reviews','Alex Cook','Recipe by','Alex Cook',
+    'Hands-on','10 mins','Prep: 10 mins','Bake','20 mins','Total time','30 mins','Yield','12 scones','Featured In:',
+    'Ingredients','2 cups flour','1 egg','Instructions','Mix the flour and egg into a dough.',
+    'Bake for 20 minutes or until golden.','Nutrition information is a rough estimate calculated with butter.',
+  ].join('\n')
+  const r=parsePastedRecipe(input)
+  assert.equal(r.name,'Country scones')
+  assert.equal(r.originalYield,'12 scones')
+  assert.doesNotMatch(r.method,/estimate/)
+})
