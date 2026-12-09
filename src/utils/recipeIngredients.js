@@ -1,5 +1,6 @@
 import { isInstructionLikeIngredientLine, isRejectedIngredientLine, parseIngredients } from './ingredientParser.js'
 import { isIngredientPreferenceNote, isPreparationContinuation } from './ingredientPreparation.js'
+import { endChoice, isChoiceHeading } from './ingredientChoices.js'
 import { classifyRecipeBlock } from './recipeSignals.js'
 import { getHeading, startsWithQuantity, isNoiseLine, isMethodHeading, isStopHeading, isIngredientsHeading, isNutritionHeading } from './recipeText.js'
 
@@ -13,7 +14,7 @@ export function isIngredientContinuation(text, servingSection = false) {
     isIngredientPreferenceNote(text) ||
     isPreparationContinuation(text) ||
     (servingSection && /^and\b/i.test(text)) ||
-    /^(?:leaves|juice only|zest only)$/i.test(text)
+    /^(?:leaves|juice only|zest only|crumbled)$/i.test(text)
   )
 }
 
@@ -22,6 +23,7 @@ const componentLabel = /^(?:[\p{L}’'-]+\s+){0,4}(?:tangzhong|roux|ragu(?: bolo
 const colonComponent = /^(?:[\p{L}’'-]+\s+){0,5}(?:rice|saffron|biryani|garnish|beef|coating|dusting|frying|layering|risotto|finishes|serving|pork)$/iu
 export function isIngredientSubsection(line, nextLine) {
   const text = getHeading(line.text).replace(/[*†]+$/, '').replace(/\s*\([^)]*\)$/, '').trim()
+  if (!line.bullet && /^for serving optional$/i.test(text)) return true
   if (!line.bullet && /^.+ variation$/i.test(text) && nextLine &&
       /^(?:base recipe\b|[\d¼½¾⅓⅔⅛⅜⅝⅞])/i.test(nextLine.text)) return true
   if (!line.headingLevel && /^(?:for greasing|for dusting|for drizzling|for brushing)\b/i.test(text)) return false
@@ -34,7 +36,7 @@ export function isIngredientSubsection(line, nextLine) {
       (startsWithQuantity(nextLine.text) &&
         /^(?:tangzhong|roux|ragu(?: bolognese)?|ragù|ragout|sauce|white sauce|cheese sauce|béchamel|dough|batter|filling|icing|topping|frosting|dressing|pastry|crust|marinade|curry|egg wash|preferment|stiff levain|glaze|mashed potato|cheesy crust|soy marinated tofu|sesame rice|spicy peanut sauce|other ingredients|base recipe|assembly|lasagna|lasagne|biryani|finishes)$/i.test(text)) ||
       (line.text.endsWith(':') && (componentLabel.test(text) || colonComponent.test(text) ||
-        /^(?:crispy onions|mushrooms|the rest of your ingredients|to (?:cook|marinate|prepare|complete|roast|make)\b.*)$/i.test(text)))
+        /^(?:crispy onions|mushrooms|schnitzel|the rest of your ingredients|to (?:cook|marinate|prepare|complete|roast|make)\b.*)$/i.test(text)))
     )) ||
     (line.headingLevel > 0 && !startsWithQuantity(text) && !isIngredientContinuation(text)) ||
     (/^(?:to serve|for serving|garnish(?:es)?|optional(?: ingredients| toppings?| garnishes?)?)$/i.test(text) &&
@@ -91,6 +93,20 @@ export function extractRecipeIngredients(lines) {
     if (ingredients.length && /^you will need:?$/i.test(line.text) &&
         /^(?:an?\s+)?(?:pasta machine|food processor|blender|cake tin|rolling pin|piping bag|kitchen thermometer)\b/i.test(lines[index + 1]?.text || '')) break
     if (isIngredientsHeading(line.text) || isNoiseLine(line.text)) continue
+    if (/^(?:serves|servings|yield)\s*:?$/i.test(line.text) && /^\d{1,2}(?:\s+servings?)?$/i.test(lines[index + 1]?.text || '')) {
+      index += 1
+      continue
+    }
+    if (isChoiceHeading(line.text)) {
+      ingredients.push(line.text)
+      let end = index + 1
+      for (; end < lines.length && startsWithQuantity(lines[end].text); end += 1) {
+        appendIngredient(ingredients, lines[end], false)
+      }
+      ingredients.push(endChoice)
+      index = end - 1
+      continue
+    }
     if (/^you(?:'|’)ll also need:?$/i.test(line.text)) {
       // Meal kits commonly list pantry extras as one short comma-separated
       // row. Only split plain ingredient names, not prose or nested choices.

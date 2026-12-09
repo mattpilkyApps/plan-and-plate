@@ -112,7 +112,7 @@ const nameCleanups = [
   /\b(?:chopped|diced|sliced|minced|grated)\b/gi,
   /\b(?:peeled|crushed|bashed|drained|rinsed|deseeded|trimmed|sifted)\b/gi,
   /\b(?:cubed|softened|beaten|shredded|pressed|melted)\b/gi,
-  /\b(?:boneless|skinless|skin removed|room temperature)\b/gi,
+  /\b(?:boneless|skinless|skin removed|at room temperature|room temperature)\b/gi,
   /\b(?:at room temperature|juice only|zest and juice|split)\b/gi,
   /\b(?:optional|to taste)\b/gi,
   /\b(?:cooked according to pack instructions)\b/gi,
@@ -274,6 +274,24 @@ function splitAmountAndName(line) {
     possibleUnit: match[2] || '',
     restOfLine: match[3],
   }
+}
+
+// Recipes sometimes contain a sum, not an alternative. Only combine
+// like dimensions; never turn grams into cups or make up a density.
+function splitCompoundMeasure(line) {
+  const quantity = getQuantityValuePattern()
+  const unit = '(cups?|tbsp|tsp|tablespoons?|teaspoons?|kg|g|ml|l)'
+  const match = new RegExp(`^(${quantity})\\s+${unit}\\s+(?:plus|and|\\+)\\s+(${quantity})\\s+${unit}\\s+(.+)$`, 'i').exec(line)
+  if (!match) return null
+  const [, a, ua, b, ub, description] = match
+  const statedWeight = description.match(/^\((\d+(?:\.\d+)?)\s*(g|kg|ml|l)\)\s+(.+)$/i)
+  if (statedWeight) return { amount: statedWeight[1], possibleUnit: statedWeight[2], restOfLine: statedWeight[3], compound: true }
+  const conversion = { cup: ['cup', 1], cups: ['cup', 1], tbsp: ['tbsp', 1], tsp: ['tsp', 1], g: ['g', 1], kg: ['g', 1000], ml: ['ml', 1], l: ['ml', 1000] }
+  const left = conversion[canonicalUnit(ua)]
+  const right = conversion[canonicalUnit(ub)]
+  if (left[0] !== right[0]) return { amount: '', possibleUnit: '', restOfLine: description, compound: true, needsAmountReview: true }
+  const sum = Number(normalizeQuantity(a)) * left[1] + Number(normalizeQuantity(b)) * right[1]
+  return sum > 0 ? { amount: String(Number(sum.toPrecision(12))), possibleUnit: left[0], restOfLine: description, compound: true } : null
 }
 
 function splitNameAndAmount(line) {
@@ -517,6 +535,8 @@ export function cleanIngredientName(name) {
   const primaryName = withoutParentheticals(name)
     .replace(/^a few\s+/i, '')
     .replace(/^([\p{L}-]+)\s+or\s+[\p{L}-]+\s+oil\b/iu, '$1 oil')
+    .replace(/\b(white|yellow|red|brown|green) or (?:white|yellow|red|brown|green) (onions?|peppers?)\b/i, '$1 $2')
+    .replace(/\s+(?:thoroughly\s+)?rinsed in cold water(?:\s*(?:and|\+)\s*drained)?\s*$/i, '')
     .replace(/\s+or\s+.+$/i, '')
     .replace(/\s*,?\s+(?:plus|for serving|to serve|to taste|extra(?=\s+(?:for|to)\b|$))\b.*$/i, '')
     .replace(/(?:,\s*|\s+)(?:for (?:dusting|greasing|drizzling|brushing)\b|optional\s+for\b).*$/i, '')
@@ -618,7 +638,7 @@ export function parseIngredientLine(line) {
   const implicitMeasure = parseableText.match(
     /^(?:a\s+)?(?:(?:small|large)\s+)?(pinch|handful)\s+(?:of\s+)?(.+)$/i,
   )
-  const parsedLine = splitAmountAndName(parseableText) || splitNameAndAmount(parseableText)
+  const parsedLine = splitCompoundMeasure(parseableText) || splitAmountAndName(parseableText) || splitNameAndAmount(parseableText)
   const trailingWeight = parseableText.match(/^(.+?)(?:,\s*|\s+)(?:\([^)]*\)\s*)?(?:of\s+(?:around|about)|weighing(?:\s+(?:around|about))?)\s+(\d+(?:\.\d+)?)\s*(kg|g)\b(?:\/.*)?$/i)
   const sizeChoice = parseableText.match(/^\d+\/\d+\s+(?:super-)?(?:small|medium|large)\s+or\s+(?:half|one|\d+(?:\/\d+)?)\s+(?:a\s+)?(?:small|medium|large)\s+(.+)$/i)
   const juiceFromFruit = parseableText.match(/^juice of\s+(\d+(?:\s*(?:to|-)\s*\d+)?|one)\s+((?:limes?|lemons?|oranges?)\b.*)$/i)
@@ -651,11 +671,14 @@ export function parseIngredientLine(line) {
     }
   }
   if (!ingredient && parsedLine) {
-    ingredient = buildIngredientFromParts(originalRawText, parsedLine)
+    ingredient = parsedLine.needsAmountReview
+      ? { ...fallbackIngredient, name: cleanIngredientName(parsedLine.restOfLine), needsAmountReview: true }
+      : buildIngredientFromParts(originalRawText, parsedLine)
   }
   ingredient ||= fallbackIngredient
   if (!ingredient.name) return null
-  const qualifiers = [...getIngredientQualifiers(ingredientText), ...notes]
+  const qualifiers = [...getIngredientQualifiers(ingredientText)
+    .filter((value) => !(parsedLine?.compound && /^(?:plus|and) \d/i.test(value))), ...notes]
   return qualifiers.length ? { ...ingredient, qualifiers } : ingredient
 }
 

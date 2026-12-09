@@ -1,7 +1,7 @@
 import { contentHash } from '../domain/recipe/source.js'
 import { parsePastedRecipe } from './recipeImport.js'
 
-const fields = ['name', 'servings', 'prepTime', 'cookTime', 'totalTime', 'ingredients', 'method']
+const fields = ['name', 'servings', 'prepTime', 'cookTime', 'totalTime', 'originalYield', 'ingredients', 'method']
 const normalise = (text) => text.trim().toLowerCase().replace(/\s+/g, ' ')
 
 // Each clipboard page retains its own navigation/footer scope. Missing fields
@@ -11,6 +11,10 @@ export function assembleRecipeFragments(parts, { includeDiagnostics = false, par
     .filter((candidate) => candidate.ingredients || candidate.method)
   const anchor = candidates.find((candidate) => candidate.name)?.name
   const conflicts = []
+  const naturalEvidence = (candidate, field) => {
+    const evidence = candidate.diagnostics?.fields?.[field]
+    return ['section', 'supported', 'review'].includes(evidence) ? 2 : evidence === 'inferred' ? 1 : 0
+  }
   const compatible = candidates.filter((candidate) => {
     if (!anchor || !candidate.name || normalise(candidate.name) === normalise(anchor)) return true
     conflicts.push({ field: 'name', sources: [candidates[0].index, candidate.index] })
@@ -26,6 +30,14 @@ export function assembleRecipeFragments(parts, { includeDiagnostics = false, par
         result[field] = value
         sources[field] = candidate.index
       } else if (normalise(result[field]) !== normalise(value)) {
+        const previousCandidate = compatible.find(({ index }) => index === sources[field])
+        if (['method', 'ingredients'].includes(field) && naturalEvidence(previousCandidate, field) !== naturalEvidence(candidate, field)) {
+          if (naturalEvidence(candidate, field) > naturalEvidence(previousCandidate, field)) {
+            result[field] = value
+            sources[field] = candidate.index
+          }
+          continue
+        }
         const separator = field === 'ingredients' ? '\n' : '\n\n'
         const previous = result[field].split(separator).map(normalise)
         const incoming = value.split(separator).map(normalise)

@@ -98,7 +98,7 @@ export function variationName(label) {
   return variantHeading.exec(label)?.[1]?.trim() || ''
 }
 
-function phaseHeading(text) {
+export function phaseHeading(text) {
   const source = text.replace(/^#{1,6}\s+/, '').trim()
   const title = source.replace(/:\s*$/, '').replace(/\s*\([^()]*\)$/, '').replace(/…$/, '').trim()
   if (!title || title.length > 83 || /[.?!](?:\s|$)|[\n;]/.test(title)) return ''

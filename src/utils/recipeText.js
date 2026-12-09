@@ -103,6 +103,11 @@ export function isNoiseLine(text) {
       /^(?:this recipe was developed at its original yield\b|image\s*:)/,
       /^(?:privacy policy|terms|all rights reserved|by\s|author\b)/,
       /^(?:course|cuisine|keyword|calories)\b/,
+      /^(?:nutrition information\s+)?ingredient weight chart$/,
+      /^(?:(?:us customary|metric|imperial)\s*(?:[–—-]\s*)?){2,3}$/,
+      /^\d+x(?:\s*\d+x){1,4}$/,
+      /^\((?:as (?:a )?)?(?:side dish|main course|starter|appeti[sz]er)\)$/,
+      /^(?:remove ads|save|live chat|our best products)$/,
       /^(?:try (?:our|the) app|keep the screen awake|showing items)/,
       /^(?:book now|tickets on sale|buy now|shop now|inspired by)$/,
       /^(?:get|save) \d+% off\b/,
@@ -163,10 +168,17 @@ export function readMetadata(lines) {
       const candidate = inlineValue || lines[index + 1]?.text || ''
       let value = ''
       if (field === 'servings') {
-        // Keep ranges and mixed portion labels in the source for human review.
-        if (!/^\d+\s*(?:[-\u2013\u2014/]|to|or)\s*\d/i.test(candidate) &&
-            !/^\d+\b.*(?:\b(?:and|plus|or)\b|\+)\s*\d/i.test(candidate) &&
-            !/^\d+\b.*\bas\s+(?:a|an)\b.*[,;]\s*\d/i.test(candidate)) {
+        // Preserve non-diner or ambiguous outputs instead of guessing a serving count.
+        const batchYield = /^(?:yield|makes)$/i.test(match[1]) &&
+          !/^\d+\s+(?:servings?|portions?|people|persons?)$/i.test(candidate) &&
+          (!/^\d+$/.test(candidate) || /^makes$/i.test(match[1]))
+        const mixed = /^\d+\s*(?:[-\u2013\u2014/]|to|or)\s*\d/i.test(candidate) ||
+            /^\d+\b.*(?:\b(?:and|plus|or)\b|\+)\s*\d/i.test(candidate) ||
+            /^\d+\b.*\bas\s+(?:a|an)\b.*[,;]\s*\d/i.test(candidate)
+        if ((batchYield || mixed) && /\b(?:\d|dozen|one|two)/i.test(candidate) && candidate.length <= 85) {
+          values.originalYield ||= (match[1].toLowerCase() === 'makes' ? 'Makes ' : '') + candidate.replace(/\s+Tap or hover.*$/i, '')
+        }
+        if (!batchYield && !mixed) {
           value = candidate.match(/^(\d+)\b/)?.[1] || ''
         }
       } else if (isTimeValue(candidate)) {

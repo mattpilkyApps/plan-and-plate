@@ -12,13 +12,13 @@ export function parsePastedRecipe(text, { includeDiagnostics = false } = {}) {
     isMethodHeading(line.text) || isStrongMethodStart(line.text, { requireOpening: true }))
   let lines = titleStart >= 0 && !hasEarlierMethod ? pageLines.slice(titleStart) : pageLines
   let sections = indexRecipeSections(lines)
-  // A browser's Select All can put an unrelated navigation footer before
-  // the card. Recover only a single corroborated, repeated title with both
-  // explicit recipe sections. Never jump from a working card to another.
-  if (sections.ingredientStart < 0 && sections.methodStart < 0 && sections.end < lines.length &&
-      /^(?:skip to (?:main )?content|skip to recipe)$/i.test(lines[0]?.text || '')) {
-    const recovered = recoverRecipeCard(lines)
-    if (recovered) ({ lines, sections } = recovered)
+  const chrome = lines.slice(0, 12).some(({ text }) => /\bskip to (?:main )?(?:content|navigation)|^subscribe to the newsletter$/i.test(text))
+  let recoveredTitle = ''
+  // Browser copies often start with navigation, even a menu labelled
+  // Ingredients. Recover only one corroborated later recipe card.
+  if (chrome || (lines.length >= 16 && (sections.methodStart < 0 || sections.ingredientHeading < sections.methodStart))) {
+    const recovered = recoverRecipeCard(lines, { allowIngredientOnly: !chrome || sections.methodStart < 0 })
+    if (recovered) ({ lines, sections, title: recoveredTitle } = recovered)
   }
   const extractedIngredients = sections.ingredientStart >= 0
     ? extractRecipeIngredients(lines.slice(sections.ingredientStart, sections.ingredientEnd))
@@ -33,6 +33,19 @@ export function parsePastedRecipe(text, { includeDiagnostics = false } = {}) {
   const values = { name: '', servings: '', prepTime: '', cookTime: '' }
   for (const header of headers) {
     for (const [field, value] of Object.entries(header)) if (value && !values[field]) values[field] = value
+  }
+  if (recoveredTitle) values.name = recoveredTitle
+  if (!values.servings && sections.ingredientHeading >= 0) {
+    // Some cards put the servings control immediately below the Ingredients heading.
+    const control = lines.slice(sections.ingredientHeading + 1, sections.ingredientHeading + 7)
+    const index = control.findIndex(({ text }) => /^(?:serves|servings|yield)\s*:?$/i.test(text))
+    if (index >= 0) {
+      const count = control[index + 1]?.text || ''
+      const unit = control[index + 2]?.text || ''
+      if (/^(?:pieces?|balls?|slices?|loaves?|muffins?|rolls?|biscuits?)$/i.test(unit)) {
+        values.originalYield = [count, unit].join(' ')
+      } else values.servings = /^(\d{1,2})(?:\s+servings?)?$/i.exec(count)?.[1] || ''
+    }
   }
   const headingYield = ingredientHeadingYield(lines[sections.ingredientHeading]?.text || '')
   if (headingYield) {
@@ -69,27 +82,42 @@ export function parsePastedRecipe(text, { includeDiagnostics = false } = {}) {
   return result
 }
 
-function recoverRecipeCard(lines) {
-  const cards = []
-  for (let index = 1; index < lines.length; index += 1) {
-    if (!isIngredientsHeading(lines[index].text)) continue
-    const header = lines.slice(Math.max(0, index - 60), index)
-    const offset = Math.max(0, index - 60)
-    const titleCandidates = header.flatMap(({ text, bullet }, i) => {
-      if (bullet || text.length > 110 || text.split(/\s+/).length < 3 || isNoiseLine(text) ||
-          isIngredientsHeading(text) || isMethodHeading(text) ||
-          header.slice(i + 1).some((line) => isIngredientsHeading(line.text) || isMethodHeading(line.text)) ||
-          !header.slice(Math.max(0, i - 6), i).some((line) => line.text === text)) return []
-      if (!header.slice(i + 1, i + 10).some((line) => /^(?:serves?\s+\d|recipe by(?:$|\s)|updated on\s)/i.test(line.text))) return []
-      return [{ text, i: offset + i }]
-    })
-    if (new Set(titleCandidates.map(({ text }) => text)).size !== 1) continue
-    const cropped = lines.slice(titleCandidates[0].i)
-    const sections = indexRecipeSections(cropped)
-    if (sections.ingredientHeading >= 0 && sections.methodEvidence === 'heading' &&
-        !cards.some((card) => card.title === titleCandidates[0].text)) {
-      cards.push({ title: titleCandidates[0].text, lines: cropped, sections })
-    }
+const cardTitleKey = (text) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')
+const cardMetadata = /^(?:(?:serves?|servings|yield)\s*:?\s*\d|recipe by\b|updated on\b|by\s*:|author\b|(?:prep|cook|total)(?: time)?[:\s]|\d(?:[.\d]*) from \d+ votes)/i
+const cardRating = /^\d(?:[.\d]*) from \d+ (?:votes|ratings|reviews)\b/i
+
+function recoverRecipeCard(lines, { allowIngredientOnly }) {
+  const cards = new Map()
+  const positions = new Map()
+  for (let index = 0; index < lines.length; index += 1) {
+    const key = cardTitleKey(lines[index].text)
+    const seen = positions.get(key) || []
+    seen.push(index)
+    positions.set(key, seen)
   }
-  return cards.length === 1 ? cards[0] : null
+  for (let index = 1; index < lines.length; index += 1) {
+    if (!isIngredientsHeading(lines[index].text) ||
+        lines.slice(index + 1, index + 30).filter(({ text }) => /^[\d¼½¾⅓⅔⅛⅜⅝⅞].*\p{L}/u.test(text)).length < 2) continue
+    let candidate = null
+    for (let i = index - 1; i >= Math.max(0, index - 55); i -= 1) {
+      const { text, bullet } = lines[i]
+      if (isIngredientsHeading(text) || isMethodHeading(text)) break
+      if (bullet || text.length < 4 || text.length > 115 || text.split(/\s+/).length > 15 ||
+          /^[\d]+\s/.test(text) || /[.:?]$/.test(text) || isNoiseLine(text) || cardMetadata.test(text)) continue
+      const key = cardTitleKey(text)
+      const next = lines.slice(i + 1, Math.min(index, i + 18))
+      const corroborated = positions.get(key).some((position) => position < i)
+      const ratingNext = cardRating.test(next[0]?.text || '') && /^(?:by|author)\b/i.test(next[1]?.text || '')
+      if ((!corroborated && !ratingNext) || !next.some(({ text }) => cardMetadata.test(text))) continue
+      if (!candidate || ratingNext) candidate = { text, i, key }
+      if (ratingNext) break
+    }
+    if (!candidate) continue
+    const cropped = lines.slice(candidate.i)
+    const sections = indexRecipeSections(cropped)
+    if (sections.ingredientHeading !== index - candidate.i ||
+        (sections.methodEvidence !== 'heading' && !(allowIngredientOnly && sections.methodStart < 0))) continue
+    cards.set(candidate.key, { title: candidate.text, lines: cropped, sections })
+  }
+  return cards.size === 1 ? cards.values().next().value : null
 }

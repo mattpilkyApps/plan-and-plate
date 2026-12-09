@@ -32,7 +32,9 @@ export function splitMethodNumber(text) {
   const explicit = text.match(/^(?:\d+[.)]\s+|(?:step|stage)\s*\d+[.:]?\s+)(.+)$/i)
   if (explicit) return { text: explicit[1], numbered: true }
   const bare = text.match(/^\d{1,2}\s+(.+)$/)
-  if (bare && /^\p{Lu}/u.test(bare[1]) && !/^(?:seconds?|secs?|minutes?|mins?|hours?|hrs?)\b/i.test(bare[1])) {
+  if (bare && /^\p{Lu}/u.test(bare[1]) &&
+      (actions.exec(bare[1])?.index === 0 || /^(?:in|using|with|once|when|meanwhile|then)\b/i.test(bare[1])) &&
+      !/^(?:seconds?|secs?|minutes?|mins?|hours?|hrs?|tbsp|tsp|tablespoons?|teaspoons?|cups?|grams?|kg|g|ml|oz|lbs?|cans?|tins?|packs?|cloves?)\b/i.test(bare[1])) {
     return { text: bare[1], numbered: true }
   }
   return { text, numbered: false }
@@ -42,6 +44,9 @@ export function isRecipeEndHeading(text) {
   const heading = sectionHeading(text)
   return heading.length < 120 && (
     /^(?:nutrition(?:al information)?)(?:\s*[:(]|\s+per\b|$)/.test(heading) ||
+    /^nutrition facts\b/.test(heading) ||
+    /^did you make this\?(?:tag|share|rate|let)/.test(heading) ||
+    /^(?:more recipes like this|you may also like)[.…:]/.test(heading) ||
     /^(?:reviews?|comments?)(?:\s*(?:\(\d+\)|\d+))?$/.test(heading) ||
     /^(?:related recipes|recommended recipes|more recipes|recipes you may like|you (?:may|might) also like|about (?:the )?author|faqs?|frequently asked questions|newsletter|shop|shop ingredients|tags|featured products|additional info|special equipment|make ahead and storage)$/.test(heading) ||
     /^did you make this(?: recipe)?\??$/.test(heading) ||
@@ -60,13 +65,14 @@ export function classifyRecipeBlock(line, ingredientWords = new Set()) {
   if (isMethodStepLabel(line.text)) return { type: 'STEP_LABEL', text, cooking: 0 }
   if (!numbered.numbered && (/^(?:tip|cook['’]?s tip|note|storage information)\s*:\s*\S/i.test(text) ||
       /^[^.!?]{3,60}\bcan (?:also )?be (?:made ahead and |prepared ahead and )?stored\b/i.test(text))) return { type: 'RECIPE_INLINE_NOTE', text, cooking: 0 }
-  if (/^(?:(?:recipe|cook['’]?s) tips?|tips from our bakers)$/.test(heading)) return { type: 'RECIPE_NOTE_HEADING', text, cooking: 0 }
+  if (/^(?:(?:recipe|cook['’]?s) (?:tips?|notes?)|tips from our bakers)$/.test(heading)) return { type: 'RECIPE_NOTE_HEADING', text, cooking: 0 }
   if (/^(?:notes|tips|tips (?:from|by) .+|cook['’]?s notes|equipment|storage|make ahead|freezing|substitutions|variations|video)$/.test(heading)) return { type: 'AUXILIARY_HEADING', text, cooking: 0 }
   if (/^(?:perfect your technique|recipe inspiration|from our blog)$/.test(heading)) return { type: 'PROMOTION', text, cooking: 0 }
 
-  if (/^store\s+(?:any\s+)?leftovers?\b/i.test(text) && /\b(?:fridge|refrigerator|freezer|airtight)\b/i.test(text)) {
+  if (/^(?:store|keep|you can (?:keep|store))\s+(?:(?:any|the)\s+)?leftovers?\b/i.test(text) && /\b(?:fridge|refrigerator|freezer|airtight)\b/i.test(text)) {
     return { type: 'METHOD_STEP', text, numbered: numbered.numbered, cooking: 2 }
   }
+  if (/^serve with (?:lemon wedges|lime wedges|crusty bread|steamed rice)\b/i.test(text)) return { type: 'METHOD_STEP', text, numbered: numbered.numbered, cooking: 2 }
   if (/^serve\s+(?:(?:warm|hot|cold|immediately)\s+)?with\s+(?:a\s+(?:last\s+)?(?:sprinkle|pinch|spoonful)\s+of|a\s+garnish\s+of)\s+\S/i.test(text)) {
     return { type: 'METHOD_STEP', text, numbered: numbered.numbered, cooking: 2 }
   }

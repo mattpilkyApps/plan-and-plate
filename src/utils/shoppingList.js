@@ -551,7 +551,7 @@ export function generateShoppingGroups(
           (!/\bor\b/i.test(ingredient.rawText) && /(?:,\s*optional|\(\s*optional\s*\))\s*$/i.test(ingredient.rawText))
           ? 1 : 0,
         note: recipe.name,
-        needsAmountReview: displayItem.scaledQuantity === null &&
+        needsAmountReview: ingredient.needsAmountReview || displayItem.scaledQuantity === null &&
           (/\d\s*-\s*\d/.test(ingredient.quantity || '') ||
             /^\s*\d+\/\d+\s+(?:super-)?(?:small|medium|large)\s+or\b/i.test(ingredient.rawText || '')),
       })

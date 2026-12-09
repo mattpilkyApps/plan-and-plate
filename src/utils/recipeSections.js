@@ -21,6 +21,10 @@ function ingredientHeadingHasContent(lines, index) {
     if (isIngredientsHeading(line.text) || isMethodHeading(line.text)) return false
     if (isNutritionHeading(line.text) || isNoiseLine(line.text) || isIngredientPreferenceNote(line.text)) continue
     if (isIngredientSubsection(line, lines[next + 1])) continue
+    if (/^(?:serves|servings|yield)\s*:?$/i.test(line.text) && /^\d{1,2}(?:\s+servings?)?$/i.test(lines[next + 1]?.text || '')) {
+      next += 1
+      continue
+    }
     return !isStopHeading(line.text) && !isStrongMethodStart(line.text) &&
       !isRejectedIngredientLine(line.text) && !isInstructionLikeIngredientLine(line.text) && line.text.length <= 200
   }
@@ -70,6 +74,9 @@ export function indexRecipeSections(lines) {
     if (type === 'FOOTER') {
       const next = lines[index + 1]
       if (ingredientStart < 0 && methodStart < 0 && explicitIngredientIndex > index &&
+          /^review$/i.test(line.text) && explicitIngredientIndex - index < 12 &&
+          lines.slice(index + 1, explicitIngredientIndex).filter(({text}) => /^(?:prep|cook|total):/i.test(text)).length >= 2) continue
+      if (ingredientStart < 0 && methodStart < 0 && explicitIngredientIndex > index &&
           (isNutritionHeading(line.text) || /^recipe (?:from|source)\s*:?$/i.test(line.text))) continue
       const tab = isNutritionHeading(line.text) && !ingredientContentSeen && methodStart < 0 && next && (
         isIngredientsHeading(next.text) || isMethodHeading(next.text) || isNoiseLine(next.text) ||
@@ -105,7 +112,7 @@ export function indexRecipeSections(lines) {
     if (isNoiseLine(line.text) || type === 'FOOTER') continue
     if (methodStart < 0 && !(ingredientStart >= 0 &&
         (isBareIngredient(line) || isIngredientSubsection(line, lines[index + 1]))) &&
-        !isIngredientContinuation(line.text) && isStrongMethodStart(methodLead(lines, index), { requireOpening: ingredientStart < 0 || line.bullet })) {
+        !isIngredientContinuation(line.text) && isStrongMethodStart(methodLead(lines, index), { requireOpening: ingredientStart < 0 || ingredientHeading >= 0 || line.bullet })) {
       methodStart = index
       methodEvidence = 'inferred'
       continue

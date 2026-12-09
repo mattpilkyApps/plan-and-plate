@@ -54,7 +54,7 @@ export const researchedLayoutCases = [
     source: 'https://www.bbcgoodfood.com/recipes/easy-pancakes',
     reason: 'MetricUS can be concatenated; plus-extra notes belong to the preceding ingredient.',
     raw: '# Thin oat pancakes\nMakes 8\nIngredients\nNutrition\nUnits:\nMetricUS\n100g oat flour\n1 tbsp oil\nplus a little extra for frying\nlemon wedges\nto serve (optional)\nNutrition: per pancake\nkcal120\nMethod\nStep 1\nWhisk the flour with water.\nStep 2\nFry in a pan and serve with lemon.',
-    expected: { name: 'Thin oat pancakes', servings: '8', ingredients: ['100g oat flour', '1 tbsp oil, plus a little extra for frying', 'lemon wedges, to serve (optional)'], method: ['Whisk the flour with water.', 'Fry in a pan and serve with lemon.'] },
+    expected: { name: 'Thin oat pancakes', servings: '', ingredients: ['100g oat flour', '1 tbsp oil, plus a little extra for frying', 'lemon wedges, to serve (optional)'], method: ['Whisk the flour with water.', 'Fry in a pan and serve with lemon.'] },
     excluded: ['MetricUS', 'kcal120'],
   },
   {
@@ -70,7 +70,7 @@ export const researchedLayoutCases = [
     source: 'https://www.kingarthurbaking.com/recipes/simply-perfect-pancakes-recipe',
     reason: 'Product grids can occur between ingredients and Instructions.',
     raw: '# Simple griddle cakes\nYield: 10 pancakes\nIngredients\n1 cup flour\n1 egg\nFeatured Products\nDigital Scale $24.95\nElectric Griddle $140\nInstructions\nBake Mode\nOff On\nKeep screen from going dark\n1. Whisk the egg with the flour and water.\n2. Cook in a hot pan until golden.\nTips from our Bakers\nTry our other baking guides.',
-    expected: { name: 'Simple griddle cakes', servings: '10', ingredients: ['1 cup flour', '1 egg'], method: ['Whisk the egg with the flour and water.', 'Cook in a hot pan until golden.'] },
+    expected: { name: 'Simple griddle cakes', servings: '', ingredients: ['1 cup flour', '1 egg'], method: ['Whisk the egg with the flour and water.', 'Cook in a hot pan until golden.'] },
     excluded: ['Featured Products', 'Digital Scale', 'Electric Griddle', 'Bake Mode', 'Off On', 'Keep screen', 'baking guides'],
   },
   {

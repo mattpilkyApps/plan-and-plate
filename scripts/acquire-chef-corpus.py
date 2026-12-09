@@ -80,33 +80,37 @@ def extract(data,url,id):
  ingredients_text='\n'.join(ingredients)
  header=title+(f'\nServings: {serving}' if serving else '')
  return dict(id=id,url=url,title=title,servings=serving,original_yield=yield_text,ingredients=ingredients,method=methods,adapter=adapter,header=header,ingredient_text=ingredients_text,method_text=method_text)
-group=sys.argv[1]
-desired=40 if group=='dev' else 10
-if group not in {'dev','holdout'}: raise SystemExit('Choose dev or holdout')
-candidates=[line.strip().split('\t') for line in MANIFEST.read_text().splitlines() if line.startswith(group+'\t')]
-gates={urlsplit(u).netloc:Semaphore(2) for _,_,u in candidates}
-def fetch(row):
- _,id,url=row
- try:
-  with gates[urlsplit(url).netloc]:
-   with urlopen(Request(url,headers={'User-Agent':'Mozilla/5.0','Accept':'text/html'}),timeout=14) as reply:
-    data=reply.read();real=reply.url
-   value=extract(data,real,id)
-   return value,None
- except Exception as e:
-  return None,f'{id}: {e}'
-valid=[]
-with ThreadPoolExecutor(max_workers=14) as pool:
- for value,error in pool.map(fetch,candidates):
-  if error: print(error,flush=True)
-  if value:
-   valid.append(value)
-   print(value['id'],value['adapter'],len(value['ingredients']),len(value['method']),flush=True)
-picked=[]
-for v in valid:
- if v['url'] not in [x['url'] for x in picked]:
-  picked.append(v)
- if len(picked)==desired:break
-(RUN/(group+'.json')).write_text(json.dumps(picked,ensure_ascii=False))
-print('SELECTED',len(picked),'of',desired,'valid:',len(valid),flush=True)
-if len(picked) != desired: raise SystemExit(1)
+def main():
+ group=sys.argv[1]
+ desired=40 if group=='dev' else 10
+ if group not in {'dev','holdout'}: raise SystemExit('Choose dev or holdout')
+ candidates=[line.strip().split('\t') for line in MANIFEST.read_text().splitlines() if line.startswith(group+'\t')]
+ gates={urlsplit(u).netloc:Semaphore(2) for _,_,u in candidates}
+ def fetch(row):
+  _,id,url=row
+  try:
+   with gates[urlsplit(url).netloc]:
+    with urlopen(Request(url,headers={'User-Agent':'Mozilla/5.0','Accept':'text/html'}),timeout=14) as reply:
+     data=reply.read();real=reply.url
+    value=extract(data,real,id)
+    return value,None
+  except Exception as e:
+   return None,f'{id}: {e}'
+ valid=[]
+ with ThreadPoolExecutor(max_workers=14) as pool:
+  for value,error in pool.map(fetch,candidates):
+   if error: print(error,flush=True)
+   if value:
+    valid.append(value)
+    print(value['id'],value['adapter'],len(value['ingredients']),len(value['method']),flush=True)
+ picked=[]
+ for v in valid:
+  if v['url'] not in [x['url'] for x in picked]:
+   picked.append(v)
+  if len(picked)==desired:break
+ (RUN/(group+'.json')).write_text(json.dumps(picked,ensure_ascii=False))
+ print('SELECTED',len(picked),'of',desired,'valid:',len(valid),flush=True)
+ if len(picked) != desired: raise SystemExit(1)
+
+if __name__ == '__main__':
+ main()

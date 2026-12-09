@@ -5,6 +5,7 @@ import {
   Clock,
   ImagePlus,
   Save,
+  TriangleAlert,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
@@ -22,6 +23,7 @@ import {
 import { getMealIcon } from '../utils/mealIcons'
 import { assembleRecipeFragments, fillRecipeFromImport } from '../utils/recipeImportSession'
 import { createRecipePasteInput, updateRecipePasteInput, getRecipePasteParts } from '../utils/recipePaste'
+import { applyIngredientChoice, ingredientChoiceBlocks } from '../utils/ingredientChoices.js'
 import { parseIngredients } from '../utils/ingredientParser'
 import {
   findRecipeByKey,
@@ -40,6 +42,8 @@ const initialRecipe = {
   prepTime: '',
   cookTime: '',
   totalTime: '',
+  originalYield: '',
+  importReview: [],
   servings: '',
   image: '',
   ingredients: '',
@@ -98,6 +102,7 @@ function getRecipeFormValues(recipe) {
     prepTime: recipe.prepTime || '',
     cookTime: recipe.cookTime || '',
     totalTime: recipe.totalTime || '',
+    originalYield: recipe.originalYield || '',
     servings: recipe.servings || '',
     image: recipe.image || '',
     ingredients:
@@ -309,9 +314,11 @@ function AddRecipe() {
   )
   const [errorMessage, setErrorMessage] = useState('')
   const [successMessage, setSuccessMessage] = useState('')
+  const [importCaution, setImportCaution] = useState(false)
   const [pasteInput, setPasteInput] = useState(() => createRecipePasteInput(recipe.sourcePaste, recipe.sourcePasteSpans))
   const pendingPaste = useRef(null)
   const parsedRecipe = useMemo(() => assembleRecipeFragments(getRecipePasteParts(pasteInput), { includeDiagnostics: true }), [pasteInput])
+  const choices = ingredientChoiceBlocks(recipe.ingredients)
   const [pasteError, setPasteError] = useState('')
   const [showPasteSheet, setShowPasteSheet] = useState(false)
   const [isProcessingImage, setIsProcessingImage] = useState(false)
@@ -337,6 +344,7 @@ function AddRecipe() {
     }))
     setErrorMessage('')
     setSuccessMessage('')
+    setImportCaution(false)
   }
 
   async function handleImageChange(event) {
@@ -356,6 +364,7 @@ function AddRecipe() {
         ...currentRecipe,
         image: compressedImage,
       }))
+      setImportCaution(false)
       setSuccessMessage('Photo added. It will be saved with this recipe.')
     } catch {
       setErrorMessage('That photo could not be added. Try another image.')
@@ -387,7 +396,11 @@ function AddRecipe() {
     }
 
     const methodNeedsReview = parsedRecipe.diagnostics.reviewNeeded
-    setRecipe((currentRecipe) => fillRecipeFromImport(currentRecipe, parsedRecipe, pasteInput))
+    const reviewFields = [...new Set(parsedRecipe.diagnostics.conflicts.map(({field}) => field))]
+    setRecipe((currentRecipe) => {
+      const next = fillRecipeFromImport(currentRecipe, parsedRecipe, pasteInput)
+      return { ...next, importReview: [...new Set([...(currentRecipe.importReview || []).filter((field) => !parsedRecipe[field]), ...reviewFields])] }
+    })
     closePasteSheet()
     setErrorMessage('')
     const needsReview = [
@@ -398,6 +411,7 @@ function AddRecipe() {
     ]
       .filter(([field]) => !parsedRecipe[field])
       .map(([, label]) => label)
+    setImportCaution(methodNeedsReview || needsReview.length > 0 || ingredientChoiceBlocks(parsedRecipe.ingredients).length > 0)
     const reviewMessage = needsReview.length
         ? 'Recipe text imported. Check or add: ' + needsReview.join(', ') + '.'
         : 'Recipe details filled. Check the ingredients and method before saving.'
@@ -412,6 +426,20 @@ function AddRecipe() {
     event.preventDefault()
     if (!recipe.name.trim()) {
       setErrorMessage('Give your recipe a name before saving.')
+      return
+    }
+    if (recipe.importReview?.length) {
+      setErrorMessage('The copies disagree. Review the highlighted fields before saving.')
+      document.getElementById('import-review')?.scrollIntoView({ block: 'center' })
+      return
+    }
+    if (recipe.sourcePaste && (!recipe.ingredients.trim() || !recipe.method.trim())) {
+      setErrorMessage('The import is incomplete. Paste the missing section or fill it in before saving.')
+      return
+    }
+    if (choices.length) {
+      setErrorMessage('Choose one ingredient from each set of alternatives before saving.')
+      document.getElementById('ingredient-choices')?.scrollIntoView({ block: 'center' })
       return
     }
     const servings = Number(recipe.servings)
@@ -429,6 +457,7 @@ function AddRecipe() {
       prepTime: recipe.prepTime,
       time: recipe.totalTime || recipe.cookTime || recipe.prepTime || 'Not set',
       ...(recipe.totalTime ? { totalTime: recipe.totalTime } : {}),
+      ...(recipe.originalYield ? { originalYield: recipe.originalYield } : {}),
       cookTime: recipe.cookTime,
       servings: String(servings),
       description: recipe.notes || 'A locally saved recipe.',
@@ -533,14 +562,23 @@ function AddRecipe() {
           className={`mt-4 flex items-center gap-3 rounded-3xl border px-4 py-3 shadow-sm ${
             errorMessage
               ? 'border-red-100 bg-red-50 text-red-600'
-              : 'border-green-100 bg-[#EAF3DE] text-[#5A8D2B]'
+              : importCaution ? 'border-amber-200 bg-amber-50 text-amber-900' : 'border-green-100 bg-[#EAF3DE] text-[#5A8D2B]'
           } toast-motion-centered`}
         >
-          <CheckCircle2 size={22} />
+          {errorMessage || importCaution ? <TriangleAlert size={22} /> : <CheckCircle2 size={22} />}
           <p className="font-bold">{errorMessage || successMessage}</p>
         </div>
       )}
 
+      {recipe.importReview?.length > 0 && (
+        <div id="import-review" className="mt-4 rounded-2xl bg-amber-50 p-4" role="status">
+          <p className="font-semibold">Check copied sections</p>
+          <p className="helper">The copies disagree on: {recipe.importReview.join(', ')}. Compare these fields with the original before saving.</p>
+          <button type="button" className="inline-link mt-2" onClick={() => setRecipe((current) => ({ ...current, importReview: [] }))}>
+            I checked the copied sections
+          </button>
+        </div>
+      )}
       <form className="mt-5 space-y-5" onSubmit={handleSaveRecipe}>
         <FormSection
           description="Name the recipe and choose where it belongs."
@@ -592,7 +630,9 @@ function AddRecipe() {
 
           <TextInput
             label="Servings"
-            helperText="Enter the original portions. You can choose a different amount when you plan or cook."
+            helperText={recipe.originalYield
+              ? `Recipe says “${recipe.originalYield}”. Enter how many portions the full recipe should count as.`
+              : 'Enter the original portions. You can choose a different amount when you plan or cook.'}
             name="servings"
             onChange={updateRecipe}
             placeholder="4"
@@ -668,6 +708,24 @@ function AddRecipe() {
           description="This powers your generated shopping list."
           title="Ingredients"
         >
+          {choices.length > 0 && (
+            <div id="ingredient-choices" className="mb-4 rounded-2xl bg-amber-50 p-4">
+              <p className="helper">These are alternatives, not extra ingredients. Choose what you’ll cook with.</p>
+              {choices.map(({ start, options }, index) => options.length > 1 ? (
+                <label key={start} className="field mt-3">
+                  Choose one ingredient {choices.length > 1 ? index + 1 : ''}
+                  <select value="" onChange={(event) => setRecipe((current) => ({
+                    ...current,
+                    ingredients: applyIngredientChoice(current.ingredients, start, Number(event.target.value)),
+                    chefIngredientGroups: null,
+                  }))}>
+                    <option value="" disabled>Choose an option</option>
+                    {options.map((option, i) => <option value={i} key={i}>{option}</option>)}
+                  </select>
+                </label>
+              ) : <p key={start} className="helper">Keep one alternative in the ingredients below, then remove the choice heading.</p>)}
+            </div>
+          )}
           <TextArea
             helperText="Use one ingredient per line, with its quantity, unit and any preparation notes."
             label="Ingredients"

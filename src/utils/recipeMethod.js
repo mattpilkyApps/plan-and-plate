@@ -1,3 +1,4 @@
+import { phaseHeading } from '../domain/cooking/recipeGuide.js'
 import { sourcePortionHeader } from '../domain/cooking/portionWording.js'
 import { classifyRecipeBlock } from './recipeSignals.js'
 
@@ -23,7 +24,7 @@ function extractRecipeNotes(blocks, startIndex) {
     if (noiseTypes.has(block.type)) break
     // Notes use the same recipe evidence as method steps; unsupported promotional
     // prose is not rescued merely because it follows a tip heading.
-    if (block.type !== 'METHOD_STEP') {
+    if (block.type !== 'METHOD_STEP' && !(block.numbered && block.text.length >= 20 && !noiseTypes.has(block.type))) {
       reviewNeeded = true
       break
     }
@@ -39,7 +40,21 @@ function getIngredientWords(ingredients) {
 
 export function extractRecipeMethod(lines, ingredients) {
   const words = getIngredientWords(ingredients)
-  const blocks = lines.map((line) => ({ ...line, ...classifyRecipeBlock(line, words) }))
+  const captions = new Map()
+  const captionLabel = /^([\p{L}][\p{L} -]{2,24}) (\d{1,2})$/u
+  for (const {text} of lines) {
+    const label = captionLabel.exec(text)
+    if (label) {
+      const head = label[1].toLowerCase()
+      if (!captions.has(head)) captions.set(head, new Set())
+      captions.get(head).add(label[2])
+    }
+  }
+  const confirmedCaptions = [...captions].filter(([, numbers]) => numbers.size >= 3).map(([label]) => label)
+  const blocks = lines.filter(({ text }) =>
+    !confirmedCaptions.includes(captionLabel.exec(text)?.[1].toLowerCase()) &&
+    !confirmedCaptions.some((label) => text.toLowerCase() === label + ' ingredients' || text.toLowerCase() === label + ' finished'))
+    .map((line) => ({ ...line, ...classifyRecipeBlock(line, words) }))
   const steps = []
   const discarded = []
   const inlineNotes = []
@@ -109,7 +124,7 @@ export function extractRecipeMethod(lines, ingredients) {
         continue
       }
     }
-    if (/^(?:base recipe|[\p{L}][\p{L} ’'&-]{0,60} variation) instructions:?$/iu.test(block.text)) {
+    if (phaseHeading(block.text)) {
       pending.forEach(append)
       pending = []
       steps.push(block.text)
@@ -138,7 +153,7 @@ export function extractRecipeMethod(lines, ingredients) {
       break
     }
     if (block.type === 'RECIPE_NOTE_HEADING') {
-      if (hasNumberedStepAhead(index)) continue
+      if (!/^recipe notes:?$/i.test(block.text) && hasNumberedStepAhead(index)) continue
       discardPending('recipe-notes')
       stoppedBy = 'recipe-notes'
       state = 'AFTER_RECIPE'

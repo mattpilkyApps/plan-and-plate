@@ -24,7 +24,11 @@ test('unmarked baking component headings and footnote pointers are not ingredien
     'To make the dough: Mix the milk and flour together.',
   ].join('\n\n')
   for (const parts of [[ingredientTab, methodTab], [methodTab, ingredientTab]]) {
-    const recipe = imported(parts)
+    const parsed = imported(parts)
+    assert.equal(parsed.servings, undefined)
+    assert.equal(parsed.originalYield, '8 rolls')
+    // The cook explicitly counts each roll as one portion in the form.
+    const recipe = { ...parsed, servings: 8 }
     assert.deepEqual(recipe.chefIngredientGroups.sections.map(({ startIndex }) => startIndex), [0, 2, 4, 6])
     assert.equal(recipe.ingredients.split('\n').length, 7)
     assert.match(recipe.notes, /See "tips," below/)
