@@ -93,7 +93,7 @@ export function isNoiseLine(text) {
     isUnitControl(text) ||
     [
       /^(?:ad|advertisement|sponsored|rate|easy|medium|hard)$/,
-      /^(?:home|recipes|menu|search|back to top|sign in)$/,
+      /^(?:home|recipes?|menu|search|back to top|sign in)$/,
       /^(?:a star rating|ratings?\b|rated\b|\d+(?:\.\d+)? from \d+)/,
       /^\d+(?:\.\d+)?\s*(?:ratings?|comments?|reviews?|votes?|out of \d+ stars?)\b/,
       /^(?:skip to|jump to recipe|print(?: recipe)?$|pin recipe|save recipe)/,
@@ -113,6 +113,7 @@ export function isNoiseLine(text) {
       /^(?:get|save) \d+% off\b/,
       /^cooking for \d{1,2}\?\s+(?:double|triple|[\d¼½¾]|one|two|three)\b.*(?:ingredient|amount)/,
       /^(?:dairy-free|gluten-free|vegan|vegetarian|freezable(?:\s+.*)?)$/,
+      /,\s*by\s+(?:www\.)?[a-z0-9][a-z0-9.-]*\.(?:com|org|net|co\.uk)\s*$/i,
       /^https?:\/\//,
     ].some((pattern) => pattern.test(heading))
   )

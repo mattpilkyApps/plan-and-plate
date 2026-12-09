@@ -125,3 +125,14 @@ test('plain component headings do not become groceries when the item is also nam
   const r = parsePastedRecipe('Chicken Rice\nServes 4\nIngredients\nChicken and Marinade\n500g chicken thighs\n1 lemon\nRice\n1 cup long grain rice\n2 cups stock\nMethod\nBake the chicken and rice at 180C until cooked through.')
   assert.deepEqual(r.ingredients.split('\n'), ['500g chicken thighs','1 lemon','1 cup long grain rice','2 cups stock'])
 })
+
+test('a publisher-credit image caption cannot outweigh the repeated recipe title', () => {
+  const heading = 'Rustic Four Bean Soup'
+  const input = [
+    heading, '284 Comments', 'Recipe', heading+', by example.com', heading+', by example.com',
+    heading,'by: Avery','Serves 4','Prep: 10 mins','Ingredients','2 tinned tomatoes','1 can beans',
+  ].join('\n')
+  const r = assembleRecipeFragments([input,second],{includeDiagnostics:true})
+  assert.equal(r.name,heading)
+  assert.match(r.method,/Simmer for 25 minutes/)
+})

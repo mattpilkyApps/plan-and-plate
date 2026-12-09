@@ -158,7 +158,11 @@ export function extractRecipeIngredients(lines) {
       }
       continue
     }
-    if (isIngredientSubsection(line, lines[index + 1])) {
+    const label = getHeading(line.text)
+    const titledComponent = !line.bullet && /^rice$/i.test(label) &&
+      sections.length > 0 && lines.slice(index + 1, index + 5)
+        .some(({text}) => startsWithQuantity(text) && /\brice\b/i.test(text))
+    if (titledComponent || isIngredientSubsection(line, lines[index + 1])) {
       sections.push({ name: line.text.replace(/[:*†]+$/, '').trim(), startIndex: ingredients.length })
       servingSection = /^(?:to serve|for serving)$/i.test(getHeading(line.text))
       continue
